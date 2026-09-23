@@ -27,7 +27,10 @@ instructions and direct user instructions take precedence.
 - Use the smallest applicable workflow. Do not read every project document,
   run every available check, or delegate merely to follow a ritual.
 - Do not assign GitHub issues to the user unless explicitly asked.
-- Use Worktrunk (`wt`) for worktree operations; do not call `git worktree`.
+- Use Workmux (`workmux`) for worktree, tmux, and agent-process isolation. Use
+  native OpenCode `Task` delegation for logical or read-only work that does not
+  need a separate branch. Do not use Worktrunk (`wt`) for new agent workflows
+  and do not call `git worktree` directly.
 - When a task uses `~/.dotfiles`, edit the repository source rather than a
   symlink destination. The `dotfiles` skill owns the detailed mapping.
 - For GLG work, load `~/.dotfiles/config/opencode/references/glg-workflow.md`

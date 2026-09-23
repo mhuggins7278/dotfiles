@@ -7,3 +7,4 @@ taps:
   mutagen-io/mutagen:
   nikitabobko/tap:
   oven-sh/bun:
+  raine/workmux:

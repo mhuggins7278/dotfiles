@@ -81,6 +81,14 @@
         - "~/zoom-transcripts/"
         - "~/Library/Scripts/Folder Action Scripts/"
 
+    - name: Create Workmux config folder
+      tags:
+        - links
+        - workmux
+      file:
+        path: "~/.config/workmux/"
+        state: directory
+
 
     - include_tasks: tasks/packages.yml
       tags:
@@ -91,7 +99,9 @@
         - shells
 
     - include_tasks: tasks/link_files.yml
-      tags: links
+      tags:
+        - links
+        - workmux
 
     - import_tasks: tasks/macos_defaults.yml
       when: ansible_facts.os_family == "Darwin"

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+set -uo pipefail
+
+prompt_file=".workmux/PROMPT-$(git branch --show-current).md"
+if [ -f "$prompt_file" ]; then
+  prompt=$(<"$prompt_file")
+  opencode "$@" --prompt "$prompt"
+else
+  opencode "$@"
+fi
+status=$?
+
+if [ "$status" -eq 0 ]; then
+  if workmux close; then
+    exit 0
+  fi
+  echo "[workmux] issue agent completed, but session cleanup failed" >&2
+else
+  echo "[workmux] issue agent failed (exit $status); session retained" >&2
+fi
+
+exec "${SHELL:-/bin/bash}" -l

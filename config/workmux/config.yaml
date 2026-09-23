@@ -1,0 +1,36 @@
+nerdfont: true
+
+# Workmux owns process and worktree isolation; OpenCode owns the work itself.
+agent: opencode
+mode: session
+base_branch: auto
+status_format: false
+
+panes:
+  - command: <agent>
+    focus: true
+
+sidebar:
+  position: left
+  width: "10%"
+  layout: tiles
+
+# These profiles preserve the repository's OpenCode agent boundaries while
+# allowing Workmux to inject prompts and manage each process.
+agents:
+  issue-executor:
+    type: opencode
+    command: /Users/mhuggins/.dotfiles/config/workmux/scripts/issue-agent
+    args:
+      - --agent
+      - executor
+  pr-reviewer:
+    type: opencode
+    command: /Users/mhuggins/.dotfiles/config/workmux/scripts/pr-reviewer
+    args:
+      - --agent
+      - review
+
+# Dependency setup completes before Workmux opens the agent session.
+post_create:
+  - /Users/mhuggins/.dotfiles/config/workmux/scripts/install-dependencies

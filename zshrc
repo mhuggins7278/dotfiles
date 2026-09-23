@@ -26,6 +26,25 @@ zinit ice as"command" from"gh-r" \
           atpull"%atclone" src"init.zsh"
 zinit light starship/starship
 
+# Keep Workmux completions in Zinit's completion path without evaluating the
+# generated file during every shell startup.
+_workmux_completion="$ZINIT[COMPLETIONS_DIR]/_workmux"
+_workmux_command="${commands[workmux]}"
+if [[ -n "$_workmux_command" ]] &&
+  [[ ! -f "$_workmux_completion" ||
+    "$_workmux_command" -nt "$_workmux_completion" ]]; then
+  if _workmux_completion_tmp="$(mktemp "${_workmux_completion}.XXXXXX")" &&
+    command workmux completions zsh > "$_workmux_completion_tmp" &&
+    [[ -s "$_workmux_completion_tmp" ]] &&
+    command mv -f "$_workmux_completion_tmp" "$_workmux_completion"; then
+    :
+  else
+    [[ -n "$_workmux_completion_tmp" ]] &&
+      command rm -f "$_workmux_completion_tmp"
+  fi
+fi
+unset _workmux_command _workmux_completion_tmp
+
 # Add in zsh plugins - defer all for faster startup
 zinit ice wait"0a" lucid
 zinit light zsh-users/zsh-syntax-highlighting
@@ -53,7 +72,8 @@ fpath=(
 autoload -Uz compinit
 _zcompdump="${ZDOTDIR:-$HOME}/.zcompdump"
 if [[ ! -f "$_zcompdump" ]] ||
-  () { (( $# > 0 )) } "$_zcompdump"(N.mh+24); then
+  () { (( $# > 0 )) } "$_zcompdump"(N.mh+24) ||
+  [[ -f "$_workmux_completion" && "$_workmux_completion" -nt "$_zcompdump" ]]; then
   compinit -i
 else
   compinit -i -C
@@ -185,8 +205,3 @@ if [[ ! -f "$_zoxide_cache" ]] || [[ /opt/homebrew/bin/zoxide -nt "$_zoxide_cach
   zoxide init zsh > "$_zoxide_cache"
 fi
 source "$_zoxide_cache"
-# The following lines have been added by Docker Desktop to enable Docker CLI completions.
-fpath=(/Users/mhuggins/.docker/completions $fpath)
-autoload -Uz compinit
-compinit
-# End of Docker CLI completions

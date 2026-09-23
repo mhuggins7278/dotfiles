@@ -1,7 +1,7 @@
 ---
 description: Produce proportional read-only analyses and temporary handoff artifacts without changing project or Git state.
 mode: subagent
-model: openai/gpt-5.6-luna-fast
+model: openai/gpt-6-luna-fast
 variant: high
 permission:
   edit:

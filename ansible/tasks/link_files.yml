@@ -102,3 +102,13 @@
         force: true,
       }
   tags: links
+
+- name: Link Workmux config
+  file:
+    src: "~/.dotfiles/config/workmux/config.yaml"
+    dest: "~/.config/workmux/config.yaml"
+    state: link
+    force: true
+  tags:
+    - links
+    - workmux

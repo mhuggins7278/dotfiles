@@ -23,11 +23,13 @@ draft PRs for clearly executable tickets. It does not authorize destructive Git
 operations, production deployment, or work whose product behavior remains
 materially ambiguous.
 
-Use one isolated worktree per repository when parallel lanes are genuinely
-useful. Keep same-repository dependency chains in one lane. Delegate lanes only
-when isolation or parallelism improves the result; otherwise work in the
-current session. Before launching, protect dirty worktrees and reuse existing
-branches or draft PRs when they represent the same work.
+Use Workmux for one isolated worktree and agent process per repository when
+parallel lanes are genuinely useful. Use native OpenCode subagents for logical
+or read-only delegation that does not need a branch. Keep same-repository
+dependency chains in one lane. Delegate lanes only when isolation or
+parallelism improves the result; otherwise work in the current session. Before
+launching, protect dirty worktrees and reuse existing branches or draft PRs
+when they represent the same work.
 
 Give each lane the full issue context and require proportional tests plus a
 clear completion or blocker report. A prepared single-issue lane executes the

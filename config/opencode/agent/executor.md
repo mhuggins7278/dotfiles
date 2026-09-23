@@ -1,7 +1,7 @@
 ---
 description: Execute an explicitly invoked workon lane through implementation and its authorized draft PR.
 mode: subagent
-model: openai/gpt-5.6-luna-fast
+model: openai/gpt-6-luna-fast
 variant: max
 permission:
   bash:

@@ -1,12 +1,6 @@
 #!/usr/bin/env bash
-# agent-fix — Spawn an opencode workon session for a GitHub issue
+# agent-fix - Spawn an OpenCode issue lane through Workmux.
 # Usage: agent-fix <issue_number> <repo_name> <repo_path>
-#
-# Pre-flight (mirrors agent-review):
-#   - Verifies the issue and creates/reuses its worktree
-#   - Fast-forwards a clean worktree when the branch exists remotely
-#   - Installs dependencies before opencode starts
-#   - Creates a dedicated named tmux session via sesh at the worktree path
 
 set -euo pipefail
 
@@ -40,7 +34,7 @@ if [[ ! "$REPO_NAME" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   exit 1
 fi
 
-# Ensure the repo is cloned locally under ~/github/{org}/{repo}
+# Ensure the repo is cloned locally under ~/github/{org}/{repo}.
 OWNER="${REPO_NAME%%/*}"
 REPO="${REPO_NAME##*/}"
 CANONICAL_REPO_PATH="$HOME/github/$OWNER/$REPO"
@@ -104,86 +98,23 @@ if git -C "$REPO_PATH" ls-remote --exit-code --heads "$TARGET_REMOTE" "$BRANCH" 
   REMOTE_BRANCH_EXISTS=true
 fi
 
-# Create worktree (or switch to existing) via wt.
-# --create errors out if the branch already exists (e.g. a prior run already
-# created it), so only pass --create when the branch is genuinely new.
-if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH" \
-  || git -C "$REPO_PATH" show-ref --verify --quiet \
-    "refs/remotes/$TARGET_REMOTE/$BRANCH"; then
-  WT_RESULT=$(wt -C "$REPO_PATH" switch -y --no-cd --format json "$BRANCH")
-else
-  WT_RESULT=$(wt -C "$REPO_PATH" switch --create \
-    --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
-    -y --no-cd --format json "$BRANCH")
-fi
-
-# Use Worktrunk's structured output rather than assuming its path template.
-WT_PATH=$(jq -er '.path' <<<"$WT_RESULT")
-
-# Detect dependency install command (read lockfiles before entering session).
-# If package.json pins an exact packageManager version (e.g. "pnpm@9.9.0"),
-# use `npx <manager>@<version>` instead of the bare command — the globally
-# installed pnpm/yarn binary may be newer than what the project's pinned
-# Node version supports, and corepack's bundled signature verification is
-# broken against npm's rotated signing keys on older Node releases.
-PKG_MANAGER_FIELD=""
-if [ -f "$WT_PATH/package.json" ]; then
-  PKG_MANAGER_FIELD=$(sed -nE \
-    's/.*"packageManager": *"([^"]+)".*/\1/p' "$WT_PATH/package.json")
-fi
-
-INSTALL_CMD=""
-if [ -f "$WT_PATH/pnpm-lock.yaml" ]; then
-  if [[ "$PKG_MANAGER_FIELD" == pnpm@* ]]; then
-    INSTALL_CMD="npx --yes $PKG_MANAGER_FIELD install"
-  else
-    INSTALL_CMD="pnpm install"
-  fi
-elif [ -f "$WT_PATH/yarn.lock" ]; then
-  if [[ "$PKG_MANAGER_FIELD" == yarn@* ]]; then
-    INSTALL_CMD="npx --yes $PKG_MANAGER_FIELD install"
-  else
-    INSTALL_CMD="yarn install"
-  fi
-elif [ -f "$WT_PATH/package-lock.json" ]; then
-  INSTALL_CMD="npm ci"
-elif [ -f "$WT_PATH/package.json" ]; then
-  INSTALL_CMD="npm install"
-elif [ -f "$WT_PATH/Gemfile.lock" ]; then
-  INSTALL_CMD="bundle install"
-elif [ -f "$WT_PATH/requirements.txt" ]; then
-  INSTALL_CMD="pip install -r requirements.txt"
-elif [ -f "$WT_PATH/go.mod" ]; then
-  INSTALL_CMD="go mod download"
-elif [ -f "$WT_PATH/Cargo.toml" ]; then
-  INSTALL_CMD="cargo fetch"
-fi
-
-# Build startup command: sync + install (inside session), then run workon.
-# Only auto-kill the session if the whole chain succeeds — if setup or opencode
-# fails, leave the session open so the error is visible instead of vanishing.
-printf -v WT_PATH_ARG '%q' "$WT_PATH"
-printf -v BRANCH_ARG '%q' "$BRANCH"
-printf -v PROMPT_ARG '%q' "/workon ${REPO_NAME}#${ISSUE_NUM}"
-STARTUP="true"
+# A remote ref tells Workmux to create the local issue branch from that ref.
+ADD_REF="$BRANCH"
 if [ "$REMOTE_BRANCH_EXISTS" = true ] \
-  && [ -z "$(git -C "$WT_PATH" status --porcelain)" ]; then
-  printf -v TARGET_REMOTE_ARG '%q' "$TARGET_REMOTE"
-  STARTUP="git -C $WT_PATH_ARG pull --ff-only $TARGET_REMOTE_ARG $BRANCH_ARG"
+  && ! git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+  ADD_REF="$TARGET_REMOTE/$BRANCH"
 fi
-if [ -n "$INSTALL_CMD" ]; then
-  if [[ "$INSTALL_CMD" =~ ^(pnpm|yarn|npm|npx) ]]; then
-    STARTUP="$STARTUP && (cd $WT_PATH_ARG"
-    STARTUP="$STARTUP && eval \"\$(fnm env --shell bash)\""
-    STARTUP="$STARTUP && fnm use --install-if-missing && $INSTALL_CMD)"
-  else
-    STARTUP="$STARTUP && (cd $WT_PATH_ARG && $INSTALL_CMD)"
-  fi
-fi
-STARTUP="$STARTUP && opencode --prompt $PROMPT_ARG"
-CLEANUP="tmux kill-session"
-STARTUP="( $STARTUP ); st=\$?; if [ \$st -ne 0 ]; then echo; echo \"[agent-fix] workflow failed (exit \$st) — session and worktree retained\"; exec \"\${SHELL:-/bin/bash}\" -l; elif ! $CLEANUP; then echo; echo \"[agent-fix] workflow completed, but session cleanup failed — issue worktree retained; exit manually\"; exec \"\${SHELL:-/bin/bash}\" -l; fi"
 
-# This is a script-triggered launch, so switch the current client rather than
-# attempting a nested attach when gh-dash is already running inside tmux.
-sesh connect --switch --command "$STARTUP" "$WT_PATH"
+PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
+trap 'rm -f "$PROMPT_FILE"' EXIT
+printf '%s\n' "/workon ${REPO_NAME}#${ISSUE_NUM}" > "$PROMPT_FILE"
+
+# Workmux owns the worktree, tmux session, dependency setup, and OpenCode
+# process. The issue-agent profile closes the session only after success, so a
+# failed lane remains available for diagnosis.
+(cd "$REPO_PATH" && workmux add "$ADD_REF" \
+  --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
+  --mode session \
+  --agent issue-executor \
+  --open-if-exists \
+  --prompt-file "$PROMPT_FILE")

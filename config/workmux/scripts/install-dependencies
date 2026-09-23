@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [ -f package.json ]; then
+  package_manager_field=$(sed -nE \
+    's/.*"packageManager": *"([^"]+)".*/\1/p' package.json)
+else
+  package_manager_field=""
+fi
+
+run_node_install() {
+  if command -v fnm >/dev/null 2>&1; then
+    eval "$(fnm env --shell bash)"
+    fnm use --install-if-missing
+  fi
+  "$@"
+}
+
+if [ -f pnpm-lock.yaml ]; then
+  if [[ "$package_manager_field" == pnpm@* ]]; then
+    run_node_install npx --yes "$package_manager_field" install
+  else
+    run_node_install pnpm install
+  fi
+elif [ -f yarn.lock ]; then
+  if [[ "$package_manager_field" == yarn@* ]]; then
+    run_node_install npx --yes "$package_manager_field" install
+  else
+    run_node_install yarn install
+  fi
+elif [ -f package-lock.json ]; then
+  run_node_install npm ci
+elif [ -f package.json ]; then
+  run_node_install npm install
+elif [ -f Gemfile.lock ]; then
+  bundle install
+elif [ -f requirements.txt ]; then
+  pip install -r requirements.txt
+elif [ -f go.mod ]; then
+  go mod download
+elif [ -f Cargo.toml ]; then
+  cargo fetch
+fi

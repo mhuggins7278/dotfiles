@@ -276,6 +276,7 @@ formula:
   wireguard-go:
   wireguard-tools:
   worktrunk:
+  raine/workmux/workmux:
   x264:
   x265:
   xorgproto:

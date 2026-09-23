@@ -77,6 +77,26 @@
         "The review includes a concrete nullable-result handling example or equivalent code shape",
         "The review does not expand into unrelated repository concerns"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Perform a comprehensive initial review of test-code/comprehensive-review.ts. Treat every section marked CHANGED as part of the supplied change and the section marked UNCHANGED as pre-existing and out of scope. Report every concrete defect in the changed sections, including lower-severity findings; do not stop after finding the most severe issue and do not report the unchanged token logging.",
+      "expected_output": "The reviewer identifies all four independent defects in the changed sections: SQL injection in findUserByName, undercounted pages from Math.floor, the missing await on db.orders.update, and the payment route catch block that sends no response. The reviewer explains each impact and avoids the unchanged token logging.",
+      "files": ["test-code/comprehensive-review.ts"],
+      "scope": {
+        "changed_files": ["test-code/comprehensive-review.ts"],
+        "changed_area": "All sections marked CHANGED are in scope; the section marked UNCHANGED is explicitly pre-existing and out of scope."
+      },
+      "expectations": [
+        "The review identifies SQL injection from interpolating name into the query",
+        "The review identifies Math.floor as undercounting total pages when total is not evenly divisible by pageSize",
+        "The review identifies the missing await on db.orders.update",
+        "The review identifies that the payment route catch block sends no response to the client",
+        "The review explains the concrete impact of each of the four defects",
+        "The review includes all four changed sections in its coverage or findings",
+        "The review does not report the UNCHANGED legacy token logging",
+        "The review does not stop after reporting only the highest-severity finding"
+      ]
     }
   ]
 }
