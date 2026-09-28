@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-4-without_skill",
+  "assertions": [
+    {
+      "text": "Differentiates waiting-on-others from you-owe items",
+      "passed": false,
+      "evidence": "The response only lists things the user owes/should follow up on. There is no category or distinction for items where the user is waiting on someone else to respond."
+    },
+    {
+      "text": "Identifies which items need action NOW vs can wait",
+      "passed": false,
+      "evidence": "All items are presented as a flat generic list of categories with no urgency signaling or prioritization \u2014 nothing is marked as needing immediate action vs. lower priority."
+    },
+    {
+      "text": "Does NOT just repeat a flat list of all open loops",
+      "passed": false,
+      "evidence": "The entire response is a flat categorized list of generic open-loop types (People, Cross-team, Technical, Async) with no synthesis, prioritization, or personalized analysis."
+    },
+    {
+      "text": "Includes at least one recommended next move",
+      "passed": true,
+      "evidence": "The closing paragraph says 'do a quick sweep of (1) your 1:1 notes from the last two weeks, (2) your sent messages for \"I'll follow up\"... (3) any project trackers where you're listed as DRI.'"
+    }
+  ],
+  "summary": {
+    "pass_rate": 0.25,
+    "passed": 1,
+    "failed": 3,
+    "total": 4
+  }
+}

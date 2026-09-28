@@ -1,0 +1,27 @@
+{
+  "eval_id": 8,
+  "eval_name": "meeting-prep-priya-1on1",
+  "prompt": "what should I bring to my next Priya 1:1?",
+  "assertions": [
+    {
+      "text": "Personalizes the brief to Priya specifically (not generic 1:1 advice)",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Surfaces at least one open loop or unresolved item",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Includes asks or decisions",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Recommends an agenda or priority for the conversation",
+      "passed": false,
+      "evidence": ""
+    }
+  ]
+}

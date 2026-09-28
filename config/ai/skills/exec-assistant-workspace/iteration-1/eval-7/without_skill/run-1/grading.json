@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-7-without_skill",
+  "assertions": [
+    {
+      "text": "Includes a meeting objective (one sentence on what success looks like)",
+      "passed": false,
+      "evidence": "The response provides a generic prep framework but never states a meeting objective or what success looks like for this specific sync."
+    },
+    {
+      "text": "Includes concrete talking points (not just categories)",
+      "passed": false,
+      "evidence": "Every item is a category or template placeholder (e.g., 'What shipped since last sync', 'Any scope changes') \u2014 no concrete, specific talking points are provided."
+    },
+    {
+      "text": "Surfaces at least one open loop or decision to resolve",
+      "passed": false,
+      "evidence": "The 'Decisions to make' section lists generic categories ('cross-service dependencies', 'architecture or tooling choices') rather than any actual open loop or specific decision pulled from the user's context."
+    },
+    {
+      "text": "Is decision-oriented, NOT a context dump",
+      "passed": false,
+      "evidence": "The response is entirely a generic framework/checklist with no decisions surfaced \u2014 it reads as a context dump of preparation advice rather than actionable, decision-oriented guidance."
+    }
+  ],
+  "summary": {
+    "pass_rate": 0.0,
+    "passed": 0,
+    "failed": 4,
+    "total": 4
+  }
+}

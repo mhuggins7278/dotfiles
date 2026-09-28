@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-7-with_skill",
+  "assertions": [
+    {
+      "text": "Includes a meeting objective (one sentence on what success looks like)",
+      "passed": true,
+      "evidence": "\"Sync with engineering service dev leads on cross-service coordination, surface blockers, and align on emerging risks before they compound.\" \u2014 clear one-sentence objective is present."
+    },
+    {
+      "text": "Includes concrete talking points (not just categories)",
+      "passed": true,
+      "evidence": "Suggested talking points include specific actionable items: \"Auth service fix is shipped \u2014 brief the group, close the loop\", \"API versioning: call for a decision or explicitly defer with a timeline\", \"Migration ownership: frame it as a clean handoff question\" \u2014 not generic categories."
+    },
+    {
+      "text": "Surfaces at least one open loop or decision to resolve",
+      "passed": true,
+      "evidence": "Dedicated \"Open loops\" and \"Decisions / asks\" sections surface three open loops (auth dependency, API versioning, SLA concern) and two explicit decisions to resolve."
+    },
+    {
+      "text": "Is decision-oriented, NOT a context dump",
+      "passed": true,
+      "evidence": "The response is structured around decisions and actions (\"call for a decision\", \"who owns the upcoming migration?\", \"does this need a formal owner?\") rather than recapping background information without direction."
+    }
+  ],
+  "summary": {
+    "pass_rate": 1.0,
+    "passed": 4,
+    "failed": 0,
+    "total": 4
+  }
+}

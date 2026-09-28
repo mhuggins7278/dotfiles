@@ -1,0 +1,36 @@
+{
+  "run_id": "eval-1-without_skill",
+  "assertions": [
+    {
+      "text": "Names specific top priorities (not just categories or areas)",
+      "passed": false,
+      "evidence": "The response gives only generic categories ('open blockers', 'waiting on list', 'tasks blocking others') with no specific named priorities drawn from actual tasks or context."
+    },
+    {
+      "text": "Recommends a clear next action",
+      "passed": false,
+      "evidence": "All suggestions are vague and conditional ('Review any open blockers', 'Think about what you want your manager to know') \u2014 no single concrete next action is identified."
+    },
+    {
+      "text": "Explicitly identifies something to defer or skip",
+      "passed": false,
+      "evidence": "The response never tells the user to defer or skip anything specific; the closest it comes is 'leave email/async follow-ups for after the meetings,' which is a timing suggestion, not a deferral decision."
+    },
+    {
+      "text": "Does NOT just enumerate all open tasks without ranking",
+      "passed": true,
+      "evidence": "The response does not enumerate a task list at all \u2014 it provides structured framing by meeting context rather than a flat enumeration."
+    },
+    {
+      "text": "Provides brief rationale for priorities (not just a list)",
+      "passed": false,
+      "evidence": "The 'General Principle' section offers a rationale ('unblocking your team, making decisions, and giving clear direction') but it is generic coaching advice, not a rationale tied to specific priorities from the user's actual situation."
+    }
+  ],
+  "summary": {
+    "pass_rate": 0.2,
+    "passed": 1,
+    "failed": 4,
+    "total": 5
+  }
+}

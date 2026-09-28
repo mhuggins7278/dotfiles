@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Check the local OpenCode skill inventory without third-party dependencies."""
+"""Check the shared local skill inventory without third-party dependencies."""
 
 from pathlib import Path
 import re
 import sys
 
 
-ROOT = Path(__file__).resolve().parents[1] / "skills"
+ROOT = Path(__file__).resolve().parents[2] / "ai" / "skills"
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LINK_RE = re.compile(r"\]\(([^)#]+)(?:#[^)]+)?\)")
 

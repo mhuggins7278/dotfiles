@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-3-with_skill",
+  "assertions": [
+    {
+      "text": "Identifies specific commitments at risk (not just generic categories)",
+      "passed": true,
+      "evidence": "Names three specific items: 'EOD commitment to teammate', 'PR review (2 days stale)', and 'Message to your manager' \u2014 not generic buckets like 'communication' or 'collaboration'."
+    },
+    {
+      "text": "Distinguishes real risk from nice-to-have work",
+      "passed": true,
+      "evidence": "'What can slip: Low-priority tasks \u2014 leave them. They're not blocking anyone and there's no consequence for today.' explicitly separates risky items from safe-to-skip work."
+    },
+    {
+      "text": "Provides at least one mitigation step",
+      "passed": true,
+      "evidence": "Provides a concrete 3-step sequence: finish/hand off teammate deliverable, do the PR review, send the manager message \u2014 with specific guidance like 'send a heads-up with a revised ETA if it won't make it'."
+    },
+    {
+      "text": "Does NOT treat all unfinished work as equally risky",
+      "passed": true,
+      "evidence": "Explicitly deprioritizes low-priority tasks as 'noise' while calling out three specific items as 'the actual risk', with differentiated reasoning for each (blocking someone, neglect optics, manager weight)."
+    }
+  ],
+  "summary": {
+    "pass_rate": 1.0,
+    "passed": 4,
+    "failed": 0,
+    "total": 4
+  }
+}

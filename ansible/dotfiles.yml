@@ -102,6 +102,8 @@
       tags:
         - links
         - workmux
+        - codex
+        - skills
 
     - import_tasks: tasks/macos_defaults.yml
       when: ansible_facts.os_family == "Darwin"

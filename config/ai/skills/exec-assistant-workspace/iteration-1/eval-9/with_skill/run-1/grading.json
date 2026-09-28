@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-9-with_skill",
+  "assertions": [
+    {
+      "text": "Provides 3+ concrete talking points (not just category headings)",
+      "passed": true,
+      "evidence": "Includes at least 5 concrete points with specifics: Raul's Spain trip (stale 11 days), OTC meeting load extraction, Ronan\u2192NM payments handoff, PriceBridge kickoff scheduling, and s01/s11 cluster limits \u2014 each with context, not just headings."
+    },
+    {
+      "text": "At least one point is an ask or escalation",
+      "passed": true,
+      "evidence": "Dedicated 'Asks / decisions' section includes 'Escalate Raul's travel now \u2014 You need a definitive answer from HR. Ask JB to close the loop with Nate/HR this week.'"
+    },
+    {
+      "text": "At least one point flags a risk or blocker",
+      "passed": true,
+      "evidence": "'Risk to flag: The PriceBridge kickoff scheduling has been stale 11 days and you own it. If the ~2-week planning window matters for a Q2/Q3 milestone, this should move today.'"
+    },
+    {
+      "text": "Is concise and meeting-ready \u2014 not a status report dump",
+      "passed": true,
+      "evidence": "44 lines total with a recommended agenda including time estimates (2-3 min per item), structured into actionable sections rather than a narrative status dump."
+    }
+  ],
+  "summary": {
+    "pass_rate": 1.0,
+    "passed": 4,
+    "failed": 0,
+    "total": 4
+  }
+}

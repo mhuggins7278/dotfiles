@@ -1,0 +1,27 @@
+{
+  "eval_id": 7,
+  "eval_name": "meeting-prep-service-leads",
+  "prompt": "prep me for Service Leads",
+  "assertions": [
+    {
+      "text": "Includes a meeting objective (one sentence on what success looks like)",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Includes concrete talking points (not just categories)",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Surfaces at least one open loop or decision to resolve",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Is decision-oriented, NOT a context dump",
+      "passed": false,
+      "evidence": ""
+    }
+  ]
+}

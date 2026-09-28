@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-2-without_skill",
+  "assertions": [
+    {
+      "text": "Adapts output to the 90-minute time constraint",
+      "passed": true,
+      "evidence": "The entire response is structured around the 90-minute window: '10 min prep', '60-70 min focused work', '10-15 min wind down', totaling ~90 minutes."
+    },
+    {
+      "text": "Connects tasks or prep to the upcoming Priya 1:1",
+      "passed": true,
+      "evidence": "Multiple references to the Priya 1:1: 'something you want to be able to report progress on to Priya', 'Finalize your 1:1 agenda', and the opening line explicitly names the meeting."
+    },
+    {
+      "text": "Explicitly names what to skip or not touch",
+      "passed": false,
+      "evidence": "The response gives only generic guidance ('Avoid starting anything complex') without naming any specific tasks or areas to skip."
+    },
+    {
+      "text": "Gives a specific first action (not just categories)",
+      "passed": false,
+      "evidence": "The first action is 'Jot down 2-3 topics you want to cover with Priya' \u2014 a generic prompt, not a specific named task or concrete next step drawn from the user's actual work."
+    }
+  ],
+  "summary": {
+    "pass_rate": 0.5,
+    "passed": 2,
+    "failed": 2,
+    "total": 4
+  }
+}

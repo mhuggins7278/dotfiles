@@ -1,0 +1,82 @@
+[
+  {
+    "query": "I've got back-to-back meetings this afternoon starting at 1pm — service leads, then eng managers, then a direct report 1:1. I have about 45 minutes right now and I don't know what to do with it",
+    "should_trigger": true
+  },
+  {
+    "query": "prep me for service leads tomorrow, I haven't thought about it at all yet",
+    "should_trigger": true
+  },
+  {
+    "query": "what am I still waiting on from the team? feels like a few things have gone quiet",
+    "should_trigger": true
+  },
+  {
+    "query": "I owe katie feedback on her design doc, I owe JB a project status update, and I still haven't responded to priya's slack from two days ago. where do I even start",
+    "should_trigger": true
+  },
+  {
+    "query": "what's most at risk if I only have 2 hours left today before I have to leave for an appointment",
+    "should_trigger": true
+  },
+  {
+    "query": "give me talking points for my jb 1:1 in 20 minutes — I haven't prepped at all",
+    "should_trigger": true
+  },
+  {
+    "query": "who do I still need to follow up with from this week? I feel like I'm dropping balls",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm all over the place today. there's too much going on and I can't figure out what actually matters right now",
+    "should_trigger": true
+  },
+  {
+    "query": "what should I prioritize before eod? I have a hard stop at 5",
+    "should_trigger": true
+  },
+  {
+    "query": "what do I need to do before my priya 1:1 on thursday? I want to show up prepared",
+    "should_trigger": true
+  },
+  {
+    "query": "just got off a call with katie — she said the PR will be ready friday. track that",
+    "should_trigger": false
+  },
+  {
+    "query": "mark the epiquery2 null byte fix as done",
+    "should_trigger": false
+  },
+  {
+    "query": "add a task: schedule the pricebridge kickoff with david and matt",
+    "should_trigger": false
+  },
+  {
+    "query": "what did I ship last week? I need to write up a summary for my team",
+    "should_trigger": false
+  },
+  {
+    "query": "how do I create a recurring meeting note template in obsidian for my weekly service leads sync?",
+    "should_trigger": false
+  },
+  {
+    "query": "write me a status update email for the bcg engagement — 3 paragraphs, formal tone",
+    "should_trigger": false
+  },
+  {
+    "query": "I need to break the new caching layer feature into github issues — can you help me plan it out?",
+    "should_trigger": false
+  },
+  {
+    "query": "move the streamliner task from tasks to after hours",
+    "should_trigger": false
+  },
+  {
+    "query": "what are the open prs waiting on my review in the glg/myglg repo?",
+    "should_trigger": false
+  },
+  {
+    "query": "I met with sara hyten this morning and we decided to push the Q3 milestone by two weeks. note that",
+    "should_trigger": false
+  }
+]

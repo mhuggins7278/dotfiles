@@ -11,7 +11,8 @@ symlink destination such as `~/.config/`.
 
 - OpenCode sources live in `config/opencode/`.
 - Shared AI policy and playbooks live in `config/ai/`.
-- OpenCode skills live in `config/opencode/skills/`.
+- Shared agent skills live in `config/ai/skills/` and are linked to
+  `~/.agents/skills/` for Codex and OpenCode.
 
 When adding a new config:
 

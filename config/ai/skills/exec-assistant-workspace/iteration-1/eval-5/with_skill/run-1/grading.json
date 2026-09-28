@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-5-with_skill",
+  "assertions": [
+    {
+      "text": "Prioritizes nudges \u2014 does NOT name everyone with a waiting item",
+      "passed": true,
+      "evidence": "Only Katie and JB are flagged for nudges; the teammate (1 day) and vendor are explicitly placed in 'Can wait', not named as nudge targets."
+    },
+    {
+      "text": "Explains WHY each nudge matters now",
+      "passed": true,
+      "evidence": "Katie is flagged because '4 days is the longest-stale item and likely blocking a merge'; JB because 'if this is gating any downstream work, don't let it slide to end of week'."
+    },
+    {
+      "text": "Includes at least one drafted nudge message",
+      "passed": true,
+      "evidence": "Two full drafted messages are provided under 'Suggested Nudges' \u2014 one to Katie and one to JB, both in blockquote format."
+    },
+    {
+      "text": "Explicitly says what can wait and why",
+      "passed": true,
+      "evidence": "'Teammate doc review \u2014 1 day is not yet stale. No action today.' and 'Vendor contract \u2014 external timelines are usually longer. Flag only if the contract has a hard deadline approaching.'"
+    }
+  ],
+  "summary": {
+    "pass_rate": 1.0,
+    "passed": 4,
+    "failed": 0,
+    "total": 4
+  }
+}

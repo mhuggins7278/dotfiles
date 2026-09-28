@@ -9,7 +9,7 @@ Use the machine-oriented harness rather than reproducing `glgroup`, Docker
 Compose, process, or Epiquery lifecycle logic in the prompt:
 
 ```bash
-HARNESS="$HOME/.config/opencode/skills/glg-localdev/scripts/localdev-harness.mjs"
+HARNESS="$HOME/.agents/skills/glg-localdev/scripts/localdev-harness.mjs"
 node "$HARNESS" --help
 ```
 

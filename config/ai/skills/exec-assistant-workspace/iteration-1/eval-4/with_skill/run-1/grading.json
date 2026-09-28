@@ -1,0 +1,31 @@
+{
+  "run_id": "eval-4-with_skill",
+  "assertions": [
+    {
+      "text": "Differentiates waiting-on-others from you-owe items",
+      "passed": true,
+      "evidence": "The Raul travel item is framed as 'HR response still pending' (waiting on others) while the epiquery2 PR is flagged as needing the user to 'nudge whoever should review it' or close it (user owes action). The 'Helpdesk #623702 \u2014 you're a follower, not an owner' line also explicitly distinguishes ownership."
+    },
+    {
+      "text": "Identifies which items need action NOW vs can wait",
+      "passed": true,
+      "evidence": "The response uses explicit sections: 'Needs attention now' (Raul travel, PR #330), 'Loose threads worth a quick scan', and 'Can wait' (Postmaster hold, cluster warnings, helpdesk ticket)."
+    },
+    {
+      "text": "Does NOT just repeat a flat list of all open loops",
+      "passed": true,
+      "evidence": "Items are grouped by urgency and categorized with editorial judgment (e.g., PriceBridge is dismissed as done, cluster PRs are contextualized as handed off to Ricky). The response synthesizes rather than enumerates."
+    },
+    {
+      "text": "Includes at least one recommended next move",
+      "passed": true,
+      "evidence": "'Suggested next moves' section gives two concrete actions: send JB a one-sentence message about Raul's travel today, and decide on PR #330 before end of day."
+    }
+  ],
+  "summary": {
+    "pass_rate": 1.0,
+    "passed": 4,
+    "failed": 0,
+    "total": 4
+  }
+}

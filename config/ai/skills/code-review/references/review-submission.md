@@ -1,9 +1,9 @@
 # GitHub Review Submission
 
-Use the submission and mutation procedures only when the user explicitly asks to
-submit the review. The normal review response remains local and read-only; the
-read-only query portion of `PR Re-Review Threads` may still be used to inspect
-prior feedback without submission.
+Use the submission and mutation procedures only when the user explicitly asks
+to submit the review. The normal review response remains local and read-only;
+the read-only query portion of `PR Re-Review Threads` may still be used to
+inspect prior feedback without submission.
 
 ## Comment Placement
 
@@ -16,12 +16,12 @@ Classify every finding before composing the GitHub payload:
   Put it in the top-level review body without a pseudo-location such as
   `file:line`.
 
-For an inline comment, use the repository-relative `path`, the file `line`,
-and `side` (`RIGHT` for the new version, `LEFT` for deleted code). Use
-`start_line` and `start_side` only for a contiguous multi-line range. `line`
-is a file line number, not a diff position. Verify every anchor against the PR
-diff and use the exact PR head SHA. Do not anchor a finding to an unchanged
-line merely to make it inline.
+For an inline comment, use the repository-relative `path`, the file `line`, and
+`side` (`RIGHT` for the new version, `LEFT` for deleted code). Use `start_line`
+and `start_side` only for a contiguous multi-line range. `line` is a file line
+number, not a diff position. Verify every anchor against the PR diff and use
+the exact PR head SHA. Do not anchor a finding to an unchanged line merely to
+make it inline.
 
 If a finding involves related callers or consumers, anchor it to the changed
 line that introduces the defect and explain the related code in the inline
@@ -32,9 +32,9 @@ The submitted top-level body is not the local review report. It should contain
 only a brief, conversational summary of the overall result and most important
 risk, followed by any genuinely general findings that cannot be anchored to a
 changed line. Do not include the local `Findings`, `Standards`, `Spec`, or
-`Verification` headings, a verification report, or the machine-readable
-footer. Do not repeat the detailed inline findings or use mechanical text such
-as “three findings are attached.”
+`Verification` headings, a verification report, or the machine-readable footer.
+Do not repeat detailed inline findings or use mechanical text such as “three
+findings are attached.”
 
 ## API Submission
 
@@ -64,10 +64,10 @@ Use `RIGHT` for added or modified lines and `LEFT` for deleted lines. JSON
 `\\n` text, which renders as a hard-to-read blob.
 
 Use the event requested by the user: `APPROVE`, `REQUEST_CHANGES`, or
-`COMMENT`. Never fall back to a top-level blob after an inline submission
-fails; correct the payload or report the submission failure. After posting,
-fetch the created review and its review comments and confirm the state, head
-SHA, and every path/line anchor before reporting success.
+`COMMENT`. Never fall back to a top-level blob after an inline submission fails;
+correct the payload or report the submission failure. After posting, fetch the
+created review and its review comments and confirm the state, head SHA, and every
+path/line anchor before reporting success.
 
 ## PR Re-Review Threads
 

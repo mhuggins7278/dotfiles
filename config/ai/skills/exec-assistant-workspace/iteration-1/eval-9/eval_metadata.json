@@ -1,0 +1,27 @@
+{
+  "eval_id": 9,
+  "eval_name": "talking-points-manager-sync",
+  "prompt": "give me talking points for my manager sync",
+  "assertions": [
+    {
+      "text": "Provides 3+ concrete talking points (not just category headings)",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "At least one point is an ask or escalation",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "At least one point flags a risk or blocker",
+      "passed": false,
+      "evidence": ""
+    },
+    {
+      "text": "Is concise and meeting-ready — not a status report dump",
+      "passed": false,
+      "evidence": ""
+    }
+  ]
+}
