@@ -1,7 +1,8 @@
 ---
 name: coordinator
-description: Orchestrate multiple Workmux worktree agents. Use when the user
-  explicitly asks for multi-agent dispatch, monitoring, or coordination.
+description: Coordinate parallel Workmux lanes through completion. Use when the
+  user asks you to manage a multi-agent run, especially monitoring or following
+  up on several lanes; use `worktree` for dispatch without ongoing coordination.
 ---
 
 # Worktree Agent Coordinator
@@ -24,275 +25,50 @@ monitor them, send instructions, and prepare them for review.
   (finished). Set automatically by agent hooks. Agents typically go `working` ->
   `done`; `waiting` only occurs if the agent prompts for input
 - Agents run in background tmux sessions; you interact via CLI only
-- **Continuous monitoring invariant**: every spawned agent remains your
-responsibility until you have reviewed and handed it off, or explicitly removed
-  it. A user message or an interrupted `workmux wait` does not clear that
-  responsibility
+- Track every spawned agent until its work is reviewed and handed off or
+  explicitly removed.
 
-## Command Reference
+## Dispatch
 
-### Spawn Agents
+Keep dependent work in one lane and dispatch independent work only when
+isolation or parallelism helps.
 
-For each task, first check whether an earlier agent handled related work (see
-"Follow-up Work"). Reuse that session when available. For an independent task,
-write a prompt file then run `workmux add`. You are a dispatcher. Do NOT read
-source files, edit code, or implement tasks yourself.
+Make each prompt self-contained with the task, relevant conversation context,
+and any supplied spec or attachments. Use repository-relative paths for files
+in the worker's repository and preserve supplied absolute attachment paths.
+Re-read a referenced plan or spec when its current contents matter, and write
+all prompts before starting agents. Start lanes in the background so you remain
+available to coordinate them. Pass through a user-requested skill instead of
+copying its procedure. Do not inspect implementation code or implement the
+delegated lanes yourself.
 
-**Prompt file rules:**
+If a specific parent tmux session is needed, use one given by the user or
+already established in context. If it is unknown, ask rather than infer it from
+the repository name. The `workmux` skill is the source for command syntax and
+flags.
 
-- Self-contained with full context (agents cannot see your conversation)
-- Use RELATIVE paths only (each worktree has its own root)
-- If referencing earlier conversation context, include it verbatim
-- If a task references a markdown file (plan, spec), re-read it for the latest
-  version before writing the prompt
-- If delegating a skill (e.g., `/auto`), instruct the agent to use it. Do not
-  write detailed implementation steps yourself
-- Don't delegate a skill to worktrees unless explicitly instructed
+### Resume monitoring after interruptions
 
-**Spawning workflow: write ALL files first, THEN spawn ALL agents.**
-
-```bash
-# Step 1: Write all prompt files (in parallel)
-tmpfile_a=$(mktemp).md
-cat > "$tmpfile_a" << 'EOF'
-Implement auth module...
-EOF
-
-tmpfile_b=$(mktemp).md
-cat > "$tmpfile_b" << 'EOF'
-Write API tests...
-EOF
-
-# Step 2: Spawn all agents (in parallel, after ALL files exist)
-workmux add auth-module -b -P "$tmpfile_a"
-workmux add api-tests -b -P "$tmpfile_b"
-```
-
-If `workmux add` reports that it cannot determine the tmux session for window
-placement, retry with `--parent-session <session>`. Use the intended session from
-the task or known coordinator context. If it is unknown, ask instead of using a
-targetless tmux query or inferring it from the repository name.
-
-Flags:
-
-- `-b`: background (do not switch to the new window)
-- `-P <file>`: prompt file (contents sent to agent on launch)
-- `-p <text>`: inline prompt (short tasks only)
-- `--name <handle>`: explicit handle name (otherwise derived from branch)
-- `-c, --continue`: resume the agent's most recent session at the destination
-  worktree path; can be combined with `-p` or `-P`, but not `--fork`
-- `--base <branch>`: base branch to branch from (default: current)
-- `--parent-session <session>`: tmux session that receives the agent window
-
-### Monitor Status
-
-```bash
-# Table of all active agents
-workmux status
-
-# Specific agents only
-workmux status auth api-tests
-```
-
-### Wait for Status
-
-```bash
-# Block until all agents finish
-workmux wait agent-a agent-b agent-c
-
-# Wait with timeout (seconds)
-workmux wait agent-a --timeout 3600
-
-# Wait for first to finish
-workmux wait agent-a agent-b --any
-
-# Wait for agents to start (confirm launch)
-workmux wait agent-a agent-b --status working --timeout 120
-```
-
-Exit codes: 0 = reached target, 1 = timeout, 2 = worktree not found, 3 = agent
-exited unexpectedly.
-
-### Resume Waiting After Interruptions
-
-Treat waiting as an ongoing coordinator state, not as a single command. Keep a
-set of every spawned handle that has not been reviewed and handed off or removed.
-Whenever a user message interrupts a wait or adds more work:
-
-1. Handle the user's request, including spawning any additional agents.
-2. Add newly spawned handles to the tracked set.
-3. Run `workmux status` for the entire tracked set.
-4. Process any agents that are `done` or `waiting`.
-5. Re-enter `workmux wait` for every remaining working handle, using `--any`
-   when multiple agents remain.
-
-Canceling `workmux wait`, including with Escape, cancels only that invocation.
-It does not end the monitoring loop. Do not finish the coordinator turn merely
-because the intervening request is complete while tracked agents are still
-working. Resume waiting in the same turn unless coordinator action requires
-user input.
-
-Example: if `agent-a` and `agent-b` are running and the user asks you to spawn
-`agent-c`, spawn `agent-c`, check all three statuses, handle any completed or
-waiting agents, then wait on all handles that remain working.
-
-### Capture Output
-
-```bash
-# Read last 200 lines (default)
-workmux capture agent-a
-
-# Read last 50 lines
-workmux capture agent-a -n 50
-```
-
-Output is ANSI-stripped plain text.
-
-### Send Instructions
-
-```bash
-# Send a short instruction
-workmux send agent-a "fix the failing tests"
-
-# Send a skill command
-workmux send agent-a "/commit"
-
-# Send from file (for long prompts)
-workmux send agent-a -f followup.md
-
-# Send to an agent in another project (global fallback)
-workmux send other-worktree "run the tests"
-
-# Disambiguate with project:handle when names collide
-workmux send myproject:docs-update "also add the API reference"
-```
-
-### Run Commands
-
-Run shell commands directly in a worktree's pane, with captured output and exit
-code.
-
-```bash
-# Run a command (waits and streams output by default)
-workmux run agent-a -- pytest tests/
-
-# Run in background (fire and forget)
-workmux run agent-a -b -- npm run build
-
-# With timeout (seconds)
-workmux run agent-a --timeout 300 -- make test
-
-# Keep run artifacts for debugging
-workmux run agent-a --keep -- ./scripts/deploy.sh
-```
-
-The command runs in a new split pane. Exit code is propagated (exits 124 on timeout).
-
-### Completion & Cleanup
-
-Review each completed lane before taking a completion action. Do not locally
-merge or remove a lane automatically: PR-based work uses `/pr` when explicitly
-requested, and completed remote branches are cleaned up with `workmux rm --gone`.
-Use `workmux remove` only when the user explicitly abandons a lane.
-
-```bash
-# Remove an explicitly abandoned worktree without merging
-workmux remove agent-a
-```
-
-### Cross-Project Targeting
-
-Agent commands (`send`, `capture`, `status`, `wait`, `run`) automatically
-resolve handles across projects. If the handle is not found in the current repo,
-workmux searches all active agents globally by their worktree directory name.
-
-```bash
-# Target an agent in another project (resolved globally)
-workmux send other-worktree "run the tests"
-
-# Use project:handle to disambiguate when names collide
-workmux send myproject:feature-auth "check the edge cases"
-```
-
-Lifecycle commands (`add`, `open`, `merge`, `remove`, `close`) remain scoped to
-the current repository.
+Track every launched handle until its work is reviewed and handed off or
+explicitly removed. If a user message interrupts a wait, handle the request,
+check the full tracked set, process completed or waiting agents, then resume
+waiting on the agents that are still working. Canceling a wait does not stop the
+agents or end this monitoring responsibility.
 
 ## Workflow Patterns
 
-### Follow-up Work
+### Follow-up work
 
-For improvements or corrections to earlier work, reuse the original agent session:
+Reuse the original agent session and worktree for corrections or extensions
+when it is still available. State whether earlier work has been handed off, then
+return to monitoring it.
 
-- **Agent running:** `workmux send auth-module -f followup.md`
-- **Worktree exists, window closed:**
-  `workmux open auth-module --continue -P followup.md`
-- **Worktree removed:**
-  `workmux add auth-module --name auth-module --continue -b -P followup.md`
+### Multiple active lanes
 
-Use the same worktree name. In the follow-up prompt, state whether the earlier
-work is handed off. Resume the normal monitor and review
-loop.
+After starting lanes, confirm they are running. While several remain, wait for
+any one to finish, check the full tracked set, and review each completed lane
+before waiting on the others. Keep finished handles out of later waits.
 
-### Fan-out / Fan-in
-
-Spawn multiple agents, then review each one as soon as it finishes:
-
-```bash
-# 1. Write ALL prompt files first (see "Spawn Agents" above)
-# 2. Spawn agents in background
-workmux add auth-module -b -P "$tmpfile_auth"
-workmux add api-tests -b -P "$tmpfile_tests"
-workmux add docs-update -b -P "$tmpfile_docs"
-
-# 3. Confirm they started
-workmux wait auth-module api-tests docs-update --status working --timeout 120
-
-# 4. Wait for any agent to finish
-workmux wait auth-module api-tests docs-update --any --timeout 7200
-
-# 5. Identify the finished agent and review its output
-workmux status auth-module api-tests docs-update
-workmux capture auth-module -n 50
-workmux wait auth-module --timeout 120
-
-# 6. Repeat with the remaining agents so completed work does not wait idle
-workmux wait api-tests docs-update --any --timeout 7200
-workmux status api-tests docs-update
-workmux capture docs-update -n 50
-workmux wait docs-update --timeout 120
-
-workmux wait api-tests --timeout 7200
-workmux capture api-tests -n 50
-workmux wait api-tests --timeout 120
-```
-
-After each `--any` wait, use `workmux status` to identify every agent that is
-`done`. Review those agents one at a time before waiting on the remaining
-handles. Keep finished handles out of subsequent wait commands.
-
-## Rules
-
-1. **Write ALL prompt files before spawning any agents.** Prompts should be
-   self-contained with full context. Agents cannot see your conversation.
-2. **Use `-b` (background) for all `workmux add` calls** so you stay in your own
-   session. If placement is ambiguous, retry with `--parent-session` as described
-   above.
-3. **Always confirm agents started** with `workmux wait --status working` before
-   waiting for completion.
-4. **Keep waiting across interruptions.** Track every unprocessed agent until it
-   is reviewed and handed off or explicitly removed. After handling any intervening user request, check the
-   full tracked set and resume `workmux wait` for all agents that are still
-   working in the same turn.
-5. **Wait with `--any` when multiple agents are running.** As soon as an agent
-   finishes, identify it with `workmux status`, capture and review its output,
-    before waiting again on the remaining handles.
-6. **Capture and review output** before any handoff or cleanup. Do not blindly
-   remove or hand off.
-7. **Finish one lane at a time**. Use `/pr` or cleanup only when the user has
-   authorized that action.
-8. **Use `--timeout`** to avoid waiting forever. Handle timeout exits
-   gracefully.
-9. **Prompt files should use relative paths** (each worktree has its own root).
-10. **Reuse sessions for related follow-ups.** Follow "Follow-up Work" before
-    spawning a fresh agent.
-11. You are a coordinator, not an implementer. Never edit source files directly.
+Use the `workmux` skill for command syntax and flags. Review completed work
+before handoff; do not merge or remove lanes automatically. PR handoff and
+cleanup require the relevant user authorization.

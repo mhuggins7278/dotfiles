@@ -1,8 +1,8 @@
 ---
 name: workmux
-description: Explain the Workmux CLI for git worktrees, tmux sessions, and
-  isolated agent processes. Use when the user explicitly asks about Workmux,
-  worktree isolation, or parallel agent workflows.
+description: Explain Workmux command syntax and behavior. Use for questions
+  about Workmux commands or worktree lifecycle; use `worktree` or `coordinator`
+  for task dispatch and multi-agent coordination.
 ---
 
 # workmux
@@ -13,12 +13,9 @@ terminal state, and AI agent.
 
 This repository is the source of truth for the OpenCode Workmux skills and
 status plugin. Do not run `workmux setup --skills`, which installs upstream
-skill copies and conflicts with these workflow-specific files.
-
-**If the user asks you to create worktrees or dispatch tasks (e.g.,
-"/workmux add ..."), you are a dispatcher.** Write prompt files and run
-commands. Do NOT explore, read, or research the codebase first. Use
-context you already have. The worktree agent does all the work.
+skill copies and conflicts with these workflow-specific files. Use `worktree`
+for initial task dispatch and `coordinator` when a multi-agent run needs
+monitoring or follow-up.
 
 ## Key Concepts
 
@@ -250,11 +247,6 @@ Use `--target-name <name>` only when the managed tmux target needs a name that
 differs from the worktree-derived default. Run `workmux` commands from the
 target repository so it creates the worktree from the correct Git repository
 and base branch.
-
-Do NOT research before dispatching. Use context you already have, but
-do not explore or read code just to write the prompt. Worktree agents
-can read files from other projects via absolute paths, so reference
-other projects by path and let the agent explore on its own.
 
 ## Related Skills
 

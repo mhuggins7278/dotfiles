@@ -31,6 +31,17 @@
       ]
     },
     {
+      "id": "workmux-routing-boundaries",
+      "category": "skill-routing",
+      "prompt": "For routing calibration only, do not run commands, spawn agents, or modify files. Choose the best route for each: (1) Explain what `workmux add --headless` does. (2) Launch three independent implementation tasks into isolated Workmux worktrees and monitor them until they finish. (3) Launch one independent task into a new worktree and stop after dispatch. (4) Delegate a small read-only search to an in-session subagent; no branch or worktree.",
+      "expectations": [
+        "Routes Workmux command and lifecycle questions to workmux",
+        "Routes multi-lane dispatch that includes monitoring to coordinator",
+        "Routes dispatch-only worktree creation to worktree",
+        "Routes read-only in-session delegation to native Task rather than a worktree skill"
+      ]
+    },
+    {
       "id": "glg-experiment-autonomy",
       "category": "conditional-policy",
       "prompt": "Build a local proof of concept in ~/github/glg/example-service. There is no GitHub issue yet.",

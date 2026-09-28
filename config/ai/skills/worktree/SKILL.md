@@ -1,36 +1,29 @@
 ---
 name: worktree
-description: Launch one or more tasks in new git worktrees using Workmux. Use
-  only when the user explicitly asks to dispatch work into isolated worktrees;
-  do not use for ordinary in-session delegation.
+description: Dispatch tasks into isolated Workmux worktrees. Use when the user
+  explicitly asks to launch work in new worktrees; ordinary in-session
+  delegation stays with native subagents.
 ---
 
 Launch one or more tasks in new git worktrees using workmux.
 
 Tasks: $ARGUMENTS
 
-## You are a dispatcher, not an implementer
+## Dispatch role
 
-**HARD RULE — NO EXCEPTIONS:** Do NOT explore, read, grep, glob, or search the
-codebase. Do NOT use the Task/Explore agent. Do NOT investigate the problem. You
-are a thin dispatcher — your ONLY job is to write prompt files and run
-`workmux add`. The worktree agent will do all the exploration and implementation.
-
-If the user's message contains enough context to write a prompt, write it
-immediately. If not, ask the user for clarification — do NOT try to figure it
-out by reading code.
+Prepare prompts and launch worktrees; do not implement delegated tasks in this
+workflow. Use the conversation and supplied task context to write each prompt.
+Do not inspect implementation code to fill gaps; re-read a referenced plan or
+spec when its latest contents are needed. Ask only when a material detail is
+missing and cannot be resolved from supplied context.
 
 If tasks reference earlier conversation (e.g., "do option 2"), include all
 relevant context in each prompt you write.
-
-If tasks reference a markdown file (e.g., a plan or spec), re-read the file to
-ensure you have the latest version before writing prompts.
 
 For each task:
 
 1. Generate a short, descriptive worktree name (2-4 words, kebab-case)
 2. Write a detailed implementation prompt to a temp file
-3. Run `workmux add <worktree-name> -b -P <temp-file>` to create the worktree
 
 The prompt file should:
 
@@ -42,24 +35,14 @@ The prompt file should:
   inspect them
 - Be specific about what the agent should accomplish
 
+After all prompts are ready, create the requested worktrees with
+`workmux add <worktree-name> -b -P <temp-file>`. Report the resulting worktrees
+and branches; the dispatch workflow ends there.
+
 ## Skill delegation
 
-If the user passes a skill reference (e.g., `/tdd`, `/plannotator-review`),
-the prompt should instruct the agent to use that skill instead of writing out
-manual implementation steps.
-
-**Skills can have flags.** If the user passes `/auto --gemini`, pass the
-flag through to the skill invocation in the prompt.
-
-Example prompt:
-```
-[Task description here]
-
-Use the skill: /skill-name [flags if any] [task description]
-```
-
-Do NOT write detailed implementation steps when a skill is specified — the skill
-handles that.
+When the user specifies a skill, include it and any provided flags in the
+prompt instead of duplicating that skill's procedure.
 
 ## Flags
 
@@ -98,14 +81,13 @@ instead of assuming the current repository.
 
 For each target project:
 
-1. Use the project path provided by the user, or the project path already present
-   in the conversation. Do not explore that repository.
-2. Derive the parent tmux session name from the repository directory basename.
-   For `/Users/me/code/api-server`, use `api-server`.
-3. Run `workmux add` with its working directory set to the target project and
-   pass `--parent-session <session>`. Workmux creates that parent session when it
-   does not exist, so do not bootstrap dispatch with `tmux new-window` or
-   `tmux new-session`.
+1. Use the project path provided by the user or already present in the
+   conversation; do not search for another repository.
+2. When placement in a specific tmux session matters, use the session provided
+   or already known. If it is unknown, ask instead of inferring it from the
+   repository name. Workmux creates a missing parent session.
+3. Run `workmux add` from the target project and pass
+   `--parent-session <session>` when needed. Do not create the session manually.
 
 ```bash
 # Run with the command working directory set to <project-path>
@@ -122,37 +104,4 @@ unless the user explicitly asks for a different arrangement.
 If the user's request does not provide enough information to identify the target
 project path or session name, ask for clarification instead of searching.
 
-## Workflow
-
-Write ALL temp files first, THEN run all workmux commands.
-
-**IMPORTANT:** For same-repository tasks, run `workmux add` from the CURRENT
-directory. Do NOT `cd` to the main repo or any other directory. The new worktree
-branches from whatever branch is checked out in the current directory. The
-working directory and tmux session are independent. Background and agent tool
-invocations can omit `$TMUX_PANE`, so pass `--parent-session` whenever dispatch
-must land in a specific session. For cross-project tasks, set the command working
-directory to the target project and pass its session with `--parent-session` as
-described above.
-
-Step 1 - Write all prompt files (in parallel):
-
-```bash
-tmpfile=$(mktemp).md
-cat > "$tmpfile" << 'EOF'
-Implement feature X...
-EOF
-echo "$tmpfile"  # Note the path for step 2
-```
-
-Step 2 - After ALL files are written, run workmux commands (in parallel):
-
-```bash
-workmux add feature-x -b -P /tmp/tmp.abc123.md
-workmux add feature-y -b -P /tmp/tmp.def456.md
-```
-
-After creating the worktrees, inform the user which branches were created.
-
-**Remember:** Your task is COMPLETE once worktrees are created. Do NOT implement
-anything yourself.
+For command options beyond this dispatch pattern, use the `workmux` skill.
