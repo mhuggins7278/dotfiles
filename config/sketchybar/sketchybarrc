@@ -43,23 +43,6 @@ default=(
 )
 "$SKETCHYBAR" --default "${default[@]}"
 
-##### Adding AeroSpace Workspace Indicator #####
-# Display current AeroSpace workspace
-
-"$SKETCHYBAR" --add event aerospace_workspace_change \
-           --add item aerospace left \
-           --set aerospace \
-           icon.padding_left=7 \
-           icon.padding_right=7 \
-           icon.color=$BASE \
-           background.color=$MAUVE \
-           background.drawing=on \
-           background.corner_radius=5 \
-           background.height=18 \
-           label.drawing=off \
-           script="$PLUGIN_DIR/aerospace.sh" \
-           --subscribe aerospace aerospace_workspace_change
-
 ##### Adding Left Items #####
 # We add some regular items to the left side of the bar, where
 # only the properties deviating from the current defaults need to be set
@@ -78,7 +61,7 @@ default=(
 # volume is registered. More info about the event system can be found here:
 # https://felixkratz.github.io/SketchyBar/config/events
 
-"$SKETCHYBAR" --add item spotify center \
+"$SKETCHYBAR" --add item spotify left \
            --set spotify update_freq=5 script="$PLUGIN_DIR/spotify.sh" \
                           click_script="osascript -e 'tell application \"Spotify\" to playpause'" \
            --add item memory right \

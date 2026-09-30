@@ -27,6 +27,11 @@
         force: true,
       }
     - {
+        src: "~/.dotfiles/config/omniwm/settings.toml",
+        dest: "~/.config/omniwm/settings.toml",
+        force: true,
+      }
+    - {
         src: "~/.dotfiles/config/terminator/config",
         dest: "~/.config/terminator/config",
       }
