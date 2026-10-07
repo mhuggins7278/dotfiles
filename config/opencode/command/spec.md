@@ -4,7 +4,8 @@ agent: publisher
 ---
 
 Synthesize the current conversation, repository context, and $ARGUMENTS into
-one concise GitHub spec issue. Invoking `/spec` authorizes creation of that one
+one concise GitHub spec issue, which serves as the parent epic when child
+issues are published through `/tickets`. Invoking `/spec` authorizes creation of that one
 issue. Ask only if a material product, architecture, or safety decision remains
 unresolved.
 

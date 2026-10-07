@@ -46,12 +46,15 @@ creation or update, fetch the PR with:
 gh pr view <number> --json baseRefName,body,closingIssuesReferences,isDraft,url
 ```
 
-## Workon lanes
+## Epic repository PRs
 
-For a `/workon` lane, search for an existing open PR on the current branch and
-update it rather than creating a duplicate. Preserve the parent epic reference,
-commit-qualified included-issue entries, and matching plain-text closing lines
-for completed local tickets. Do not use `Fixes` for the parent epic.
+For a `/workon` epic, prepare one final PR per affected repository after review
+and verification. Search for an existing PR on the delivery branch and update it. Preserve the parent
+reference and revision-qualified included child issues. Keep the parent open;
+use closing references for children only when that repository's actual merge
+fulfills them. Cross-repository children and the parent complete only after all
+required merge outcomes are verified. Local implementation/integration does not
+authorize a push or PR publication by itself.
 
 ## Completion
 

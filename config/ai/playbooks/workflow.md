@@ -65,3 +65,6 @@ formatting, and ordinary diagnosis do not need approval.
 Exploration may end in an answer, discarded prototype, or local commit. When
 it becomes shared or production work, apply the repository's coordination and
 release rules at that boundary.
+
+Spec/epic execution runs through `/workon` and the orchestrator agent; ordinary
+tasks retain the default loop above.

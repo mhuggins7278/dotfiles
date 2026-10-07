@@ -22,11 +22,18 @@ monitor them, send instructions, and prepare them for review.
   locally, workmux searches all active agents globally. Use `project:handle`
   syntax to disambiguate when names collide across projects
 - **Statuses**: `working` (processing), `waiting` (needs user input), `done`
-  (finished). Set automatically by agent hooks. Agents typically go `working` ->
-  `done`; `waiting` only occurs if the agent prompts for input
+  (idle). These are process activity signals, not validated or accepted ticket
+  state. Track ticket revisions, check results and blockers when coordinating an
+  epic
 - Agents run in background tmux sessions; you interact via CLI only
 - Track every spawned agent until its work is reviewed and handed off or
   explicitly removed.
+
+## Epic runs
+
+For a spec/epic run, delegate tickets to workers, isolate only when needed, and
+schedule real dependencies and file overlaps. Check diffs and results before
+integrating, and keep process activity separate from verification state.
 
 ## Dispatch
 
@@ -70,5 +77,5 @@ any one to finish, check the full tracked set, and review each completed lane
 before waiting on the others. Keep finished handles out of later waits.
 
 Use the `workmux` skill for command syntax and flags. Review completed work
-before handoff; do not merge or remove lanes automatically. PR handoff and
-cleanup require the relevant user authorization.
+before handoff. Local integration follows the epic's authorization; default-branch
+merges, PR publication and lane removal require their relevant authorization.

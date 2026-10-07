@@ -1,42 +1,56 @@
 # GLG Workflow Rules
 
 These rules apply when working in any repository under `~/github/glg/`.
+The repository-discovery rules also apply when inspecting a GLG-owned
+repository from another project.
+
+## GLG Repository Discovery
+
+When a task needs source code from a GLG-owned repository, use a local checkout
+as the source of truth:
+
+1. Identify the exact `glg/<repo>` from the user's context, an issue or PR, or
+   the current repository's references. If the name is ambiguous, use GitHub
+   CLI repository metadata (such as `gh repo view` or `gh repo list`) to resolve
+   it; do not search GitHub for source code.
+2. Check the current checkout, any path supplied in context, the sibling of the
+   current repository root, and `~/github/glg/<repo>`. Verify a candidate's
+   `origin` points to the expected `glg/<repo>` before using it.
+3. If no matching local checkout exists, clone with `gh repo clone` into a new
+   sibling directory beside the current repository root. For example:
+
+   ```bash
+   repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+   gh repo clone glg/<repo> "$(dirname "$repo_root")/<repo>"
+   ```
+
+   Never overwrite an occupied destination; choose another unused sibling path
+   if necessary.
+4. Inspect and search source files in that local checkout. Do not use `gh api`,
+   GitHub code search, or remote file views as the default way to inspect
+   source. If local discovery or cloning is blocked by missing access,
+   authentication, or network access, report the blocker instead of silently
+   switching to remote source search.
 
 ## Branch Naming
 
-For branches intended to publish GDS images or deployments, use lowercase
-letters, numbers, and hyphens only. GDS uses branch names in AWS resource
-names, so underscores and slashes are not safe.
+When creating GLG branches, use lowercase letters, numbers and hyphens only.
+Slashes break testing-environment promotion. Use `issue-<number>` for ordinary
+issue lanes and `epic-<parent-id>` for epic integration branches. Temporary
+workers use descriptive hyphenated names and start from current epic changes.
 
-- Prefer: `feature-foo`, `fix-bar`, `chore-anything`
-- Avoid for GDS deployment branches: `feature/foo`, `fix_bar`,
-  `chore/anything`
+## Implementation tracking
 
-Do not block an existing PR solely because its branch contains `/`. The guidance
-applies when creating a branch that will publish a GDS image or be deployed;
-confirm the configured build and deployment paths before requiring a rename.
+Implementation in a GLG repository requires a valid open associated issue
+before the first code edit, commit or PR. Accept a user-provided issue or create
+one after planning and before implementation within the user's authorization.
+Fetch it with `gh issue view`; a closed or unrelated issue is insufficient.
+Created GLG issues are unassigned by default and added to project 92. Read-only
+investigation and explicitly authorized internal documentation do not require
+manufacturing an implementation issue.
 
-**Format for issue branches:** `issue-<number>`.
-
-For a `/workon` repository lane, use the parent epic number when the parent
-repository has multiple linked tickets. In another repository, use the first
-local ticket number in deterministic dependency order. A one-ticket lane always
-uses that ticket's number. Use the `issue-<number>` format for issue lanes.
-
-## Production Work Tracking
-
-Use GitHub issues as the default coordination mechanism for production-bound
-work. An issue is required before merging, deploying, or releasing work that
-affects shared or production systems.
-
-Local experiments, POCs, spikes, temporary debugging, and throwaway
-prototypes do not require an issue. Keep exploratory work isolated and clearly
-named. When exploration becomes production work:
-
-1. Check for an existing issue reference in branch context, commit messages, or user-provided input
-2. Validate candidate issue numbers with `gh issue view <number>` — if closed or unrelated, treat as missing
-3. If no valid open issue is found, pause and prompt the user to create one before opening the production PR, merging, or deploying
-4. If the user agrees, create the issue and add it to `glg` project `92`
+For `/workon` epics, child issues stay open until their PRs merge; the parent
+closes when every repository is done.
 
 ## Project Tagging
 

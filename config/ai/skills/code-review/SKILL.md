@@ -47,9 +47,8 @@ local unless the user explicitly asks to submit it in the current session.
    worsened by the change, including Warning and Suggestion findings. Do not
    stop after finding enough Blocker or Critical issues to determine the
    verdict, or omit lower-severity issues because a higher-severity issue is
-   present. The opening summary may name only the most important finding, but
-   the detailed report must let the reviewer accept, defer, or reject findings
-   item by item.
+   present. Include each finding in the PR review artifact so the reviewer can
+   accept, defer, or reject findings item by item.
 6. Assess two independent axes:
    - **Standards:** correctness, repository rules, security, reliability,
      maintainability, and realistic regression risk.
@@ -61,13 +60,12 @@ local unless the user explicitly asks to submit it in the current session.
    preferences into findings. A complete review means every relevant area was
    checked, not that every area must have a finding.
 
-For a re-review, include the disposition of each relevant prior thread in the
-local report and do not duplicate feedback already present. During a local
-review, report useful feedback without posting it. During an explicit
-submission, keep addressed threads quiet unless a concise confirmation or
-additional guidance is useful; reply to still-open threads with the required
-follow-up and leave them unresolved. Do not resolve uncertain threads or
-threads whose root comment was not authored by the viewer.
+For a re-review, include relevant prior-thread dispositions and any exact
+planned replies or resolutions in the PR review response; do not duplicate
+feedback already present. Keep addressed threads quiet unless a concise
+confirmation or additional guidance is useful; reply to still-open threads with
+the required follow-up and leave them unresolved. Do not resolve uncertain
+threads or threads whose root comment was not authored by the viewer.
 
 ## Findings and output
 
@@ -79,21 +77,31 @@ Suggestion only when the consequence is concrete. Each finding includes:
 - the broken assumption and concrete impact, with an example when useful;
 - an implementable fix or focused test assertion.
 
-If an axis has no findings, say so. Include a compact coverage note with changed
-areas, callers or consumers checked, tests inspected or run, relevant runtime
-or security checks, and meaningful unverified areas.
+For a PR review, the response itself is the canonical, submission-ready review
+artifact. Render the exact event, reviewed PR/head SHA, complete top-level body,
+and every inline comment with its path, line or range, side, and full body. Put
+all actionable findings and their evidence, impact, severity, and fix direction
+in these fields; do not first produce a separate local report or append a
+separate submission preview. For re-reviews, include the exact planned thread
+replies and resolutions in the same response. Do not include local-only
+`Standards`, `Spec`, `Verification`, coverage sections, or the machine-readable
+footer in the PR review artifact. Keep review notes that are not part of the
+GitHub review out of the response. If there are no findings, say so in the
+top-level body and include no inline comments.
 
-Return the complete review in one response. Start with the comparison point and
-a brief, conversational summary of the overall result, the most important
-finding, and any meaningful verification gap. Do not add a severity-count table;
-the machine-readable footer provides those counts. Then present `Findings`,
-`Standards`, `Spec`, and `Verification` sections. Keep findings under the axis
-they belong to, and explicitly say `No findings` when an axis is clean. The
-verdict is `APPROVED` when there are no Blocker or Critical findings;
-otherwise it is `NEEDS_WORK`. An unassessed Spec axis does not by itself block
-approval.
+For PR review artifacts, use the event the user requested. If they did not
+specify one, use `REQUEST_CHANGES` for `NEEDS_WORK` and `APPROVE` for
+`APPROVED`. The verdict is `APPROVED` when there are no Blocker or Critical
+findings; otherwise it is `NEEDS_WORK`. An unassessed Spec axis does not by
+itself block approval.
 
-End every review with this exact machine-readable footer:
+For reviews without a PR submission target, return the complete local report in
+one response. Start with the comparison point and a brief, conversational
+summary, then present `Findings`, `Standards`, `Spec`, and `Verification`
+sections. Keep findings under their axis, say `No findings` for a clean axis,
+and include a compact coverage note with changed areas, callers or consumers
+checked, tests inspected or run, relevant runtime or security checks, and
+meaningful unverified areas. End with this exact machine-readable footer:
 
 ```text
 REVIEW_VERDICT: <APPROVED|NEEDS_WORK>
@@ -113,20 +121,19 @@ that re-review. Follow the procedure in
 [GitHub review submission](references/review-submission.md) before composing
 any submission payload or mutating review threads.
 
-Once the local review report is complete for a specific head SHA, treat its
-findings, severities, axis assessments, and verdict as frozen for submission.
-Submission is a formatting and delivery phase, not another review pass: derive
-the GitHub event and comments from that report without adding, removing, or
-reclassifying findings based on PR history or verification output. If a new
-concern appears before submission, pause and request a fresh or revised review;
-if it appears after submission, report it separately and get authorization
-before making another GitHub mutation. If the PR head differs from the reviewed
-SHA, do not submit the stale report; restart the review against the new head.
+Compose the PR review artifact during the review and freeze its event, head SHA,
+body, comments, and any planned thread actions. When the user later asks to
+submit after seeing the artifact, send it as-is: do not create another summary,
+ask for a second approval, or change its content. If review and submission are
+requested together, show the artifact and wait for a later submit request. If
+the PR head differs from the reviewed SHA, restart the review instead of
+submitting stale feedback. If a new concern appears before submission, revise
+and show the review artifact again; if it appears after submission, report it
+separately and get authorization before another GitHub mutation.
 
-When submitting, put findings tied to changed lines in GitHub inline comments
-and reserve the top-level body for a brief summary and genuinely general
-findings. Never reuse the complete local report as the submitted body. If any
+Put findings tied to changed lines in inline comments and reserve the
+top-level body for a brief summary and genuinely general findings. If any
 finding is inline, use the REST API procedure in the reference rather than
-`gh pr review -b`. After posting, verify the review state, head SHA, and every
-path/line anchor. For thread mutations, verify the resulting state and report
-any partial outcome exactly.
+`gh pr review -b`. Follow the
+[GitHub review submission](references/review-submission.md) for comment
+placement, thread handling, and post-submission verification.

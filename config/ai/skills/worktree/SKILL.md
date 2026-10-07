@@ -9,6 +9,14 @@ Launch one or more tasks in new git worktrees using workmux.
 
 Tasks: $ARGUMENTS
 
+## Epic dispatch
+
+For an epic, reuse existing delivery worktrees and create isolated workers only
+when branches or overlapping changes need them, starting from the current
+delivery branch (`--base <branch>`). Include the ticket, acceptance criteria,
+agreed interfaces, checks and owned files in each prompt. Workers return changes;
+the orchestrator integrates and publishes.
+
 ## Dispatch role
 
 Prepare prompts and launch worktrees; do not implement delegated tasks in this

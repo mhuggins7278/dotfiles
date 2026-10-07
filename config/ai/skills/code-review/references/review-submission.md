@@ -1,9 +1,15 @@
 # GitHub Review Submission
 
-Use the submission and mutation procedures only when the user explicitly asks
-to submit the review. The normal review response remains local and read-only;
-the read-only query portion of `PR Re-Review Threads` may still be used to
-inspect prior feedback without submission.
+Use submission and mutation procedures only when the user explicitly asks to
+submit the review. The PR review response is the canonical submission artifact;
+it contains the event, reviewed head SHA, complete top-level body, all inline
+comments, and any planned re-review thread actions. When the user asks to
+submit after seeing the artifact, send it unchanged without an additional
+preview or confirmation step. If the user asks to review and submit in one
+request, show the artifact first and wait for a later submit request. If the
+head SHA has changed, do not submit; repeat the review against the new head. The
+read-only query procedure in `PR Re-Review Threads` may be used to inspect prior
+feedback without submission.
 
 ## Comment Placement
 
@@ -28,25 +34,26 @@ line that introduces the defect and explain the related code in the inline
 comment. Keep each inline comment focused on one finding. Do not duplicate
 inline findings in the top-level body.
 
-The submitted top-level body is not the local review report. It should contain
-only a brief, conversational summary of the overall result and most important
-risk, followed by any genuinely general findings that cannot be anchored to a
-changed line. Do not include the local `Findings`, `Standards`, `Spec`, or
-`Verification` headings, a verification report, or the machine-readable footer.
-Do not repeat detailed inline findings or use mechanical text such as “three
-findings are attached.”
+The top-level body should contain only a brief, conversational summary of the
+overall result and most important risk, followed by any genuinely general
+findings that cannot be anchored to a changed line. Do not include local
+`Findings`, `Standards`, `Spec`, or `Verification` headings, a verification
+report, or the machine-readable footer. Do not repeat detailed inline findings
+or use mechanical text such as “three findings are attached.” The review
+response must show this exact body and the full inline comments from the outset;
+do not transform an earlier report into a different submission summary.
 
 ## API Submission
 
-When any finding is inline, do not submit the complete local report with
-`gh pr review -b`. Create one submitted review with the GitHub REST API:
+When any finding is inline, submit the exact review artifact through the GitHub
+REST API rather than `gh pr review -b`:
 
 ```bash
 gh api --method POST "repos/{owner}/{repo}/pulls/{number}/reviews" --input - <<'JSON'
 {
   "commit_id": "<head-sha>",
   "event": "REQUEST_CHANGES",
-  "body": "## Review summary\n\n<summary and verification only>\n\nREVIEW_VERDICT: NEEDS_WORK\nBLOCKER_COUNT: 0\nCRITICAL_COUNT: 1\nWARNING_COUNT: 0\nSUGGESTION_COUNT: 0",
+  "body": "The change needs work because the new conversion can fail after existing assignments have been deleted.",
   "comments": [
     {
       "path": "src/example.ts",
@@ -63,7 +70,7 @@ Use `RIGHT` for added or modified lines and `LEFT` for deleted lines. JSON
 `\n` escapes are decoded into real line breaks by GitHub. Never submit literal
 `\\n` text, which renders as a hard-to-read blob.
 
-Use the event requested by the user: `APPROVE`, `REQUEST_CHANGES`, or
+Use the event selected in the review artifact: `APPROVE`, `REQUEST_CHANGES`, or
 `COMMENT`. Never fall back to a top-level blob after an inline submission fails;
 correct the payload or report the submission failure. After posting, fetch the
 created review and its review comments and confirm the state, head SHA, and every

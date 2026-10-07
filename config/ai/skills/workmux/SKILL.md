@@ -26,7 +26,7 @@ monitoring or follow-up.
 - **Window prefix**: tmux windows are named `wm-<handle>` by default
   (configurable via `window_prefix`)
 - **Agent status**: agents report status via hooks: working, waiting (needs
-  input), done (finished)
+  input), done (idle). These signal process activity, not verified completion
 
 ## Commands
 
@@ -101,7 +101,7 @@ workmux merge --keep          # merge but keep worktree/window/branch
 workmux merge --notification  # show system notification on success
 ```
 
-Merges the branch, deletes the tmux window, removes the worktree, and
+This Workmux command merges the branch, deletes the tmux window, removes the worktree, and
 deletes the local branch. This is for explicitly requested local merges only.
 For pull-request work, use `/pr` and remove the worktree after the remote PR
 has merged with `workmux rm --gone`.

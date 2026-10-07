@@ -33,8 +33,10 @@ instructions and direct user instructions take precedence.
   and do not call `git worktree` directly.
 - When a task uses `~/.dotfiles`, edit the repository source rather than a
   symlink destination. The `dotfiles` skill owns the detailed mapping.
-- For GLG work, load `~/.dotfiles/config/opencode/references/glg-workflow.md`
-  when its project, branch, or production rules apply.
+- For any task involving source code in a GLG-owned repository, including an
+  external dependency while working elsewhere, load
+  `~/.dotfiles/config/opencode/references/glg-workflow.md` and follow its repo
+  discovery procedure before inspecting source.
 - For notes work, use `daily-notes` for capture and state changes,
   `exec-assistant` for judgment, and the notes vault guidance for larger
   workflows.
@@ -42,3 +44,6 @@ instructions and direct user instructions take precedence.
 The detailed execution loop is in
 `~/.dotfiles/config/ai/playbooks/workflow.md`; load it when the task benefits
 from that guidance rather than treating it as a mandatory sequence.
+
+For spec/epic implementation use `/workon`; the orchestrator agent owns that
+flow. Workmux status tracks activity, not verified completion.

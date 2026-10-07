@@ -6,7 +6,10 @@ agent: publisher
 Resolve the spec or epic in $ARGUMENTS, using conversation context when the
 reference is omitted. Propose the smallest set of independently verifiable
 vertical slices. Each ticket should state delivered behavior, acceptance
-criteria, exclusions, and real blocking dependencies.
+criteria, exclusions, validation requirements, affected repositories/file
+scope, and real blocking dependencies. Treat the parent spec issue as the epic;
+child issues deliver independently implementable behavior. Distinguish an
+implementation dependency from a final integration-test dependency.
 
 Separate executable work from unresolved fog. A sharp question may be tracked
 as a decision blocker, but do not disguise a product or architecture decision

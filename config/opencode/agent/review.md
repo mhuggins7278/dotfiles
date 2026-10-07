@@ -1,8 +1,8 @@
 ---
 description: Reviews changes and re-reviews PR feedback for concrete defects and repository-standard violations, with code evidence and implementable fixes; can submit GitHub reviews, replies, and addressed-thread resolutions when explicitly requested.
 mode: all
-model: openai/gpt-6-luna-fast
-variant: high
+model: openai/gpt-6.1-sol
+variant: medium
 permission:
   read:
     "*": allow
