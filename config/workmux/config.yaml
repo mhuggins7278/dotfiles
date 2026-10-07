@@ -18,12 +18,12 @@ sidebar:
 # These profiles preserve the repository's OpenCode agent boundaries while
 # allowing Workmux to inject prompts and manage each process.
 agents:
-  issue-executor:
+  issue-orchestrator:
     type: opencode
     command: /Users/mhuggins/.dotfiles/config/workmux/scripts/issue-agent
     args:
       - --agent
-      - executor
+      - orchestrator
   pr-reviewer:
     type: opencode
     command: /Users/mhuggins/.dotfiles/config/workmux/scripts/pr-reviewer

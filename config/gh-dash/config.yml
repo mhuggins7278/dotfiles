@@ -6,14 +6,12 @@ prSections:
   - title: Work Involved
     filters: is:open reviewed-by:@me -review:approved
 issuesSections:
-  - title: EI Board
-    filters: is:open project:glg/92
   - title: My Issues
-    filters: is:open author:@me
+    filters: is:open author:@me org:glg
   - title: Assigned
-    filters: is:open assignee:@me
+    filters: is:open assignee:@me org:glg
   - title: Involved
-    filters: is:open involves:@me -author:@me
+    filters: is:open involves:@me -author:@me org:glg
 defaults:
   preview:
     open: true

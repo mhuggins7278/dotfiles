@@ -13,6 +13,27 @@ ISSUE_NUM="$1"
 REPO_NAME="$2"
 REPO_PATH="$3"
 
+# Keep subprocess errors after gh-dash restores its screen.
+INTERACTIVE=false
+if [[ -t 0 && -t 1 ]]; then
+  INTERACTIVE=true
+fi
+LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
+exec > >(tee "$LOG_FILE") 2>&1
+
+report_failure() {
+  local status="$1" line="$2" command="$3"
+  printf '[agent-fix] failed at line %s (exit %s): %s\n' \
+    "$line" "$status" "$command" >&2
+  printf '[agent-fix] log: %s\n' "$LOG_FILE" >&2
+  if [ "$INTERACTIVE" = true ]; then
+    printf '[agent-fix] Press Enter to return to gh-dash... ' >&2
+    read -r _ || true
+  fi
+  exit "$status"
+}
+trap 'report_failure "$?" "$LINENO" "$BASH_COMMAND"' ERR
+
 # gh-dash commands are shell strings, so they pass RepoPath as inert hex.
 # Octo invokes this script with an argument vector and continues to pass it raw.
 if [[ "$REPO_PATH" == hex:* ]]; then
@@ -109,12 +130,36 @@ PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
 trap 'rm -f "$PROMPT_FILE"' EXIT
 printf '%s\n' "/workon ${REPO_NAME}#${ISSUE_NUM}" > "$PROMPT_FILE"
 
-# Workmux owns the worktree, tmux session, dependency setup, and OpenCode
-# process. The issue-agent profile closes the session only after success, so a
-# failed lane remains available for diagnosis.
+# Reuse live lanes. Reopen closed worktrees through add so --agent applies;
+# open has no agent override. File-only mode refreshes the stored prompt on the
+# existing-worktree path, and issue-agent supplies it once to OpenCode.
+WORKTREE_JSON=$(cd "$REPO_PATH" && workmux list --json)
+WORKTREE_INFO=$(jq -c --arg branch "$BRANCH" \
+  '[.[] | select(.branch == $branch)][0] // empty' <<<"$WORKTREE_JSON") || {
+  status=$?
+  printf '[agent-fix] workmux list output: %s\n' "$WORKTREE_JSON" >&2
+  report_failure "$status" "$LINENO" 'parse workmux list --json'
+}
+
+if [ -n "$WORKTREE_INFO" ]; then
+  WORKTREE_PATH=$(jq -r '.path' <<<"$WORKTREE_INFO")
+  WORKTREE_IS_OPEN=$(jq -r '.is_open' <<<"$WORKTREE_INFO")
+
+  if [ ! -d "$WORKTREE_PATH" ]; then
+    (cd "$REPO_PATH" && workmux remove --keep-branch "$BRANCH")
+  elif [ "$WORKTREE_IS_OPEN" = true ]; then
+    (cd "$REPO_PATH" && workmux send "$BRANCH" --file "$PROMPT_FILE")
+    exit 0
+  else
+    (cd "$REPO_PATH" && workmux add "$BRANCH" \
+      --mode session --agent issue-orchestrator --open-if-exists \
+      --prompt-file "$PROMPT_FILE" --prompt-file-only)
+    exit 0
+  fi
+fi
+
 (cd "$REPO_PATH" && workmux add "$ADD_REF" \
   --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
   --mode session \
-  --agent issue-executor \
-  --open-if-exists \
+  --agent issue-orchestrator \
   --prompt-file "$PROMPT_FILE")

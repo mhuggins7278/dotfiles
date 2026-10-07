@@ -2,22 +2,35 @@
 
 set -uo pipefail
 
-prompt_file=".workmux/PROMPT-$(git branch --show-current).md"
-if [ -f "$prompt_file" ]; then
-  prompt=$(<"$prompt_file")
-  opencode "$@" --prompt "$prompt"
-else
-  opencode "$@"
+# New lanes receive Workmux's injected prompt. File-only reopening stores it
+# instead, so supply it here only when no prompt argument was already passed.
+has_prompt=false
+for argument in "$@"; do
+  case "$argument" in
+    --prompt|--prompt=*) has_prompt=true ;;
+  esac
+done
+
+if [ "$has_prompt" = false ]; then
+  branch=$(git branch --show-current 2>/dev/null)
+  prompt_file=".workmux/PROMPT-${branch}.md"
+  if [ -n "$branch" ] && [ -f "$prompt_file" ]; then
+    prompt=$(<"$prompt_file")
+    set -- "$@" --prompt "$prompt"
+  fi
 fi
+
+opencode "$@"
 status=$?
 
-if [ "$status" -eq 0 ]; then
-  if workmux close; then
-    exit 0
+# Close the agent UI after a normal exit, preserving its branch and worktree.
+if [ "$status" -eq 0 ] || [ "$status" -eq 130 ]; then
+  if ! workmux close; then
+    echo "[workmux] issue agent exited ($status), but session cleanup failed" >&2
+    exit 1
   fi
-  echo "[workmux] issue agent completed, but session cleanup failed" >&2
 else
-  echo "[workmux] issue agent failed (exit $status); session retained" >&2
+  echo "[workmux] issue agent failed (exit $status); lane retained for diagnosis" >&2
 fi
 
-exec "${SHELL:-/bin/bash}" -l
+exit "$status"
