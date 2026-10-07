@@ -24,7 +24,7 @@ alias grep='grep --color=auto'
 alias tree="tree -C"
 
 # Update Homebrew formulas and casks
-alias update='brew update && brew upgrade; brew cleanup; git -C ~/.dotfiles pull'
+alias update='brew update && brew upgrade; brew cleanup; git -C ~/.dotfiles pull && gh extension upgrade --all && sf update'
 
 # Enhanced WHOIS lookups
 alias whois="whois -h whois-servers.net"

@@ -3,7 +3,7 @@ monitorDwindleOverrides = []
 monitorGapOverrides = []
 monitorNiriOverrides = []
 monitorOrientationOverrides = []
-schemaVersion = 3
+schemaVersion = 4
 
 [appearance]
 mode = "dark"
@@ -54,6 +54,7 @@ right = 10.0
 top = 25.0
 
 [general]
+animationSpeed = 1.0
 animationsEnabled = true
 defaultLayoutType = "dwindle"
 hotkeysEnabled = true
@@ -98,11 +99,13 @@ alwaysCenterSingleColumn = false
 centerFocusedColumn = "never"
 containerPrimarySpanPresets = [0.3333333333333333, 0.5, 0.6666666666666666]
 defaultContainerPrimarySpan = 0.5
+edgeGaps = true
 infiniteLoop = false
 singleWindowFit = "fill"
 visibleContainerCount = 2
 
 [overview]
+enabled = true
 invertScrollDirection = false
 matchFocusBorder = true
 mouseScrollSpeed = 1.0
@@ -167,8 +170,11 @@ excludedBundleIDs = []
 height = 24.0
 hideEmptyWorkspaces = false
 hideInNativeFullscreen = false
+hoverPreviewsEnabled = true
 notchActiveZoneWidth = 180.0
 notchMode = "moveBelowMenuBar"
+notificationBadgeRefreshIntervalSeconds = 5.0
+notificationBadges = "off"
 position = "overlappingMenuBar"
 reserveLayoutSpace = false
 revealHoldMilliseconds = 200.0
@@ -199,9 +205,9 @@ minHeight = 550.0
 minWidth = 950.0
 
 [[appRules]]
+assignToWorkspace = "2"
 bundleId = "com.google.Chrome"
 id = "486CEFA6-69AA-4A3C-AF27-BCD38F4F138B"
-assignToWorkspace = "2"
 minHeight = 375.0
 minWidth = 500.0
 
@@ -248,16 +254,16 @@ minHeight = 500.0
 minWidth = 800.0
 
 [[appRules]]
+assignToWorkspace = "1"
 bundleId = "com.mitchellh.ghostty"
 id = "7876C9EF-437E-4D4F-9C27-B1B02F4AABCE"
-assignToWorkspace = "1"
 minHeight = 48.0
 minWidth = 90.0
 
 [[appRules]]
+assignToWorkspace = "4"
 bundleId = "com.microsoft.Outlook"
 id = "8ECAB78B-BCDD-4245-BC25-1609A49B1C86"
-assignToWorkspace = "4"
 minHeight = 650.0
 minWidth = 930.0
 
@@ -268,19 +274,28 @@ minHeight = 320.0
 minWidth = 660.0
 
 [[appRules]]
-bundleId = "com.microsoft.teams2"
 assignToWorkspace = "3"
+bundleId = "com.microsoft.teams2"
+id = "B34A7CB4-26DF-4E1A-A022-F1109B16B745"
+
+[[appRules]]
+assignToWorkspace = "5"
+bundleId = "us.zoom.xos"
+id = "DD7B2124-EFB8-40C6-8700-9F6AD8A30114"
 
 [[appRules]]
 bundleId = "com.apple.finder"
+id = "372AF27A-416B-4B7C-BA11-E4DF4D73626C"
 layout = "float"
 
 [[appRules]]
 bundleId = "com.apple.calculator"
+id = "50CBB38E-743C-4923-A193-9CFF4617D0CA"
 layout = "float"
 
 [[appRules]]
 bundleId = "com.cockos.LICEcap"
+id = "C4BC5A37-115E-42EA-9736-5ED9BE67503A"
 layout = "float"
 
 [[hotkeys]]
@@ -1010,6 +1025,14 @@ id = "closeFocusedWindow"
 [[hotkeys]]
 binding = "Control+Option+M"
 id = "openMenuAnywhere"
+
+[[hotkeys]]
+binding = "Unassigned"
+id = "setWindowMark"
+
+[[hotkeys]]
+binding = "Unassigned"
+id = "removeWindowMark"
 
 [[hotkeys]]
 binding = "Unassigned"
