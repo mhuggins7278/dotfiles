@@ -13,10 +13,12 @@ import {
   buildProjectEnsurePlan,
   containsSqlMutation,
   findEpiqueryErrors,
+  inspectTemplatesCheckout,
   isAcceptableRouteStatus,
   mergeProjectConfig,
   normalizeRepositorySlug,
   parseCurlResponse,
+  parseEpiqueryBody,
   renderEpiqueryOverride,
   requiresWriteAuthorization,
 } from "./localdev-harness.mjs"
@@ -120,6 +122,30 @@ test("renders read-only mounts for both configured Epiquery services", () => {
   assert.equal(output.match(/source: "\/tmp\/epiquery templates"/g)?.length, 2)
 })
 
+test("template checkout identity changes when branch or working files change", () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-templates-identity-"))
+  const templatesDir = path.join(temporary, "epiquery-templates")
+  fs.mkdirSync(templatesDir)
+  const git = (...args) => spawnSync("git", ["-C", templatesDir, ...args], { encoding: "utf8" })
+  assert.equal(spawnSync("git", ["init", "-q", templatesDir]).status, 0)
+  git("config", "user.name", "Harness Test")
+  git("config", "user.email", "harness@example.invalid")
+  git("remote", "add", "origin", "git@github.com:glg/epiquery-templates.git")
+  fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 1\n")
+  assert.equal(git("add", "getValue.sql").status, 0)
+  assert.equal(git("commit", "-m", "initial").status, 0)
+
+  const clean = inspectTemplatesCheckout(templatesDir)
+  fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 2\n")
+  const modified = inspectTemplatesCheckout(templatesDir)
+  assert.equal(clean.dirty, false)
+  assert.equal(modified.dirty, true)
+  assert.deepEqual(modified.dirtyFiles, ["getValue.sql"])
+  assert.notEqual(modified.fingerprint, clean.fingerprint)
+
+  fs.rmSync(temporary, { recursive: true, force: true })
+})
+
 test("detects executable SQL mutations but ignores comments", () => {
   assert.equal(containsSqlMutation("SELECT TOP 10 * FROM dbo.Person"), false)
   assert.equal(
@@ -182,19 +208,40 @@ test("finds Epiquery errors embedded in successful HTTP responses", () => {
 test("separates curl response bodies from HTTP status", () => {
   assert.deepEqual(parseCurlResponse('[{"id":1}]\n200'), {
     status: 200,
+    contentType: null,
     body: '[{"id":1}]',
+  })
+  assert.deepEqual(parseCurlResponse('\n200\napplication/json; charset=utf-8'), {
+    status: 200,
+    contentType: "application/json; charset=utf-8",
+    body: "",
   })
   assert.throws(() => parseCurlResponse("missing status"), /HTTP status/)
 })
 
-test("plans generic host-app registration against explicit Compose state", () => {
+test("treats Epiquery's empty JSON response as a successful zero-row result", () => {
+  assert.deepEqual(
+    parseEpiqueryBody({
+      body: "",
+      contentType: "application/json; charset=utf-8",
+      status: 200,
+    }),
+    [],
+  )
+  assert.throws(
+    () => parseEpiqueryBody({ body: "", contentType: "text/html", status: 200 }),
+    /did not return JSON/,
+  )
+})
+
+test("plans host-app registration with separate secrets and Compose roots", () => {
   const plan = buildProjectEnsurePlan({
     cacheFile: "/cache/glgroup.json",
-    committedOverride: "/gds/docker-compose.override.yaml",
+    committedOverride: "/streamliner/docker-compose.override.yaml",
     committedOverrideExists: true,
     cacheIsDevelopment: false,
     composeExists: false,
-    composeFile: "/gds/docker-compose.yaml",
+    composeFile: "/streamliner/docker-compose.yaml",
     configRoot: "/gds",
     epiqueryOverride: "/cache/epiquery.override.yaml",
     project: {
@@ -207,6 +254,7 @@ test("plans generic host-app registration against explicit Compose state", () =>
 
   assert.deepEqual(plan[0], {
     command: "glgroup",
+    cwd: "/streamliner",
     args: [
       "localdev",
       "bootstrap",
@@ -216,18 +264,19 @@ test("plans generic host-app registration against explicit Compose state", () =>
       "-p",
       "/gds",
       "-d",
-      "/gds/docker-compose.yaml",
+      "/streamliner/docker-compose.yaml",
       "--cachefile",
       "/cache/glgroup.json",
     ],
   })
   assert.deepEqual(plan[1], {
     command: "glgroup",
+    cwd: "/streamliner",
     args: [
       "localdev",
       "host-app",
       "-d",
-      "/gds/docker-compose.yaml",
+      "/streamliner/docker-compose.yaml",
       "-s",
       "consultations-api",
       "-p",
@@ -241,7 +290,7 @@ test("plans generic host-app registration against explicit Compose state", () =>
   assert.deepEqual(plan[2].args.filter((value) => value === "-f").length, 1)
   assert.equal(
     plan[2].args[plan[2].args.indexOf("-f") + 1],
-    "/gds/docker-compose.yaml /gds/docker-compose.override.yaml /cache/epiquery.override.yaml",
+    "/streamliner/docker-compose.yaml /streamliner/docker-compose.override.yaml /cache/epiquery.override.yaml",
   )
   assert.deepEqual(plan[2].args.slice(-4), [
     "--environment",
@@ -249,17 +298,17 @@ test("plans generic host-app registration against explicit Compose state", () =>
     "--cachefile",
     "/cache/glgroup.json",
   ])
-  assert.equal(plan.flatMap(({ args }) => args).includes("streamliner"), false)
+  assert.equal(plan[2].args[plan[2].args.indexOf("-p") + 1], "/gds")
 })
 
 test("plans Epiquery startup with the generated mount override", () => {
   const plan = buildEpiqueryEnsurePlan({
     cacheFile: "/cache/glgroup.json",
-    committedOverride: "/gds/docker-compose.override.yaml",
+    committedOverride: "/streamliner/docker-compose.override.yaml",
     committedOverrideExists: true,
     cacheIsDevelopment: true,
     composeExists: true,
-    composeFile: "/gds/docker-compose.yaml",
+    composeFile: "/streamliner/docker-compose.yaml",
     configRoot: "/gds",
     epiqueryOverride: "/cache/epiquery.override.yaml",
   })
@@ -272,7 +321,7 @@ test("plans Epiquery startup with the generated mount override", () => {
     "-p",
     "/gds",
     "-f",
-    "/gds/docker-compose.yaml /gds/docker-compose.override.yaml /cache/epiquery.override.yaml",
+    "/streamliner/docker-compose.yaml /streamliner/docker-compose.override.yaml /cache/epiquery.override.yaml",
     "--environment",
     "development",
     "--cachefile",
@@ -284,10 +333,10 @@ test("existing Compose state is re-bootstrapped when the cache is not developmen
   const plan = buildEpiqueryEnsurePlan({
     cacheFile: "/cache/glgroup.json",
     cacheIsDevelopment: false,
-    committedOverride: "/gds/docker-compose.override.yaml",
+    committedOverride: "/streamliner/docker-compose.override.yaml",
     committedOverrideExists: true,
     composeExists: true,
-    composeFile: "/gds/docker-compose.yaml",
+    composeFile: "/streamliner/docker-compose.yaml",
     configRoot: "/gds",
     epiqueryOverride: "/cache/epiquery.override.yaml",
   })
@@ -356,13 +405,40 @@ test("CLI dry-run returns a generic project plan without writing state", () => {
   fs.rmSync(temporary, { recursive: true, force: true })
 })
 
+test("CLI executes help and reports errors through a symlinked script path", (t) => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-localdev-symlink-cli-"))
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
+  const link = path.join(temporary, "harness.mjs")
+  fs.symlinkSync(fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)), link)
+  const help = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8" })
+  assert.equal(help.status, 0, help.stderr)
+  assert.match(help.stdout, /Usage:/)
+  const invalid = spawnSync(process.execPath, [link, "not-a-command"], { encoding: "utf8" })
+  assert.equal(invalid.status, 2)
+  assert.match(invalid.stderr, /INVALID_COMMAND/)
+})
+
+test("module import from stdin with a non-file argv path does not invoke the CLI", () => {
+  const script = fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url))
+  const result = spawnSync(process.execPath, ["-", script], {
+    encoding: "utf8",
+    input: `await import(${JSON.stringify(new URL(`file://${script}`).href)})\n`,
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(result.stdout, "")
+})
+
 test("Epiquery query dry-run plans an unpersisted worktree", () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-test-"))
   const configRoot = path.join(temporary, "gds.clusterconfig.dev")
+  const composeRoot = path.join(temporary, "streamliner")
   const templatesDir = path.join(temporary, "epiquery-templates.issue-1")
   const cacheRoot = path.join(temporary, "cache")
   fs.mkdirSync(configRoot)
+  fs.mkdirSync(composeRoot)
   fs.mkdirSync(templatesDir)
+  fs.writeFileSync(path.join(composeRoot, "docker-compose.yaml"), "services: {}\n")
+  fs.writeFileSync(path.join(composeRoot, "docker-compose.override.yaml"), "services: {}\n")
   fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 1 AS value\n")
   spawnSync("git", ["init", "-q", templatesDir])
   spawnSync("git", ["-C", templatesDir, "remote", "add", "origin", "git@github.com:glg/epiquery-templates.git"])
@@ -381,6 +457,8 @@ test("Epiquery query dry-run plans an unpersisted worktree", () => {
       "getValue.sql",
       "--config-root",
       configRoot,
+      "--compose-root",
+      composeRoot,
       "--cache-root",
       cacheRoot,
       "--dry-run",
@@ -392,7 +470,251 @@ test("Epiquery query dry-run plans an unpersisted worktree", () => {
   const output = JSON.parse(result.stdout)
   assert.equal(output.ok, true)
   assert.equal(output.template, "getValue.sql")
+  const upOperation = output.ensure.operations.at(-1)
+  assert.equal(upOperation.cwd, composeRoot)
+  assert.equal(upOperation.args[upOperation.args.indexOf("-p") + 1], configRoot)
+  assert.match(
+    upOperation.args[upOperation.args.indexOf("-f") + 1],
+    new RegExp(`${composeRoot}/docker-compose\\.yaml`),
+  )
   assert.equal(fs.existsSync(cacheRoot), false)
+  fs.rmSync(temporary, { recursive: true, force: true })
+})
+
+test("query rejects a templates checkout changed since it was ensured", () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-drift-"))
+  const templatesDir = path.join(temporary, "epiquery-templates")
+  const cacheRoot = path.join(temporary, "cache")
+  const configRoot = path.join(temporary, "gds.clusterconfig.dev")
+  fs.mkdirSync(templatesDir)
+  fs.mkdirSync(cacheRoot)
+  fs.mkdirSync(configRoot)
+  const git = (...args) => spawnSync("git", ["-C", templatesDir, ...args], { encoding: "utf8" })
+  spawnSync("git", ["init", "-q", templatesDir])
+  git("remote", "add", "origin", "git@github.com:glg/epiquery-templates.git")
+  fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 1\n")
+  const checkout = inspectTemplatesCheckout(templatesDir)
+  fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 2\n")
+  fs.writeFileSync(path.join(cacheRoot, "epiquery.json"), `${JSON.stringify({
+    baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
+    checkout,
+    status: "ready",
+    templatesDir,
+  })}\n`)
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)),
+      "epiquery", "query", "--connection", "GLGLIVE", "--template", "getValue.sql",
+      "--config-root", configRoot, "--cache-root", cacheRoot,
+    ],
+    { encoding: "utf8" },
+  )
+  assert.equal(result.status, 3)
+  assert.equal(JSON.parse(result.stderr).error.code, "EPIQUERY_CHECKOUT_CHANGED")
+
+  const binDir = path.join(temporary, "bin")
+  fs.mkdirSync(binDir)
+  const currentCheckout = inspectTemplatesCheckout(templatesDir)
+  fs.writeFileSync(path.join(cacheRoot, "epiquery.json"), `${JSON.stringify({
+    baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
+    checkout: currentCheckout,
+    status: "ready",
+    templatesDir,
+  })}\n`)
+  fs.writeFileSync(path.join(binDir, "docker"), `#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] === "exec" && args[2] === "node") {
+  process.stdout.write('[{"name":"fixture","driver":"fixture"}]')
+  process.exit(0)
+}
+if (args[0] === "inspect") {
+  process.stdout.write(args.some((arg) => arg.includes("Mounts"))
+    ? JSON.stringify([{ Source: "/main/epiquery-templates", Destination: "/epiquery-templates" }])
+    : "true")
+}
+`, { mode: 0o755 })
+  const mountMismatch = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)),
+      "epiquery", "query", "--connection", "GLGLIVE", "--template", "getValue.sql",
+      "--config-root", configRoot, "--cache-root", cacheRoot,
+    ],
+    { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` } },
+  )
+  assert.equal(mountMismatch.status, 3, mountMismatch.stderr)
+  assert.equal(JSON.parse(mountMismatch.stderr).error.code, "EPIQUERY_MOUNT_VERIFY_FAILED")
+  fs.rmSync(temporary, { recursive: true, force: true })
+})
+
+test("ensure finalizes an already-mounted checkout without rerunning glgroup", () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-finalize-"))
+  const configRoot = path.join(temporary, "gds.clusterconfig.dev")
+  const composeRoot = path.join(temporary, "streamliner")
+  const cacheRoot = path.join(temporary, "cache")
+  const templatesDir = path.join(temporary, "templates")
+  const binDir = path.join(temporary, "bin")
+  for (const directory of [configRoot, composeRoot, cacheRoot, templatesDir, binDir]) {
+    fs.mkdirSync(directory)
+  }
+  spawnSync("git", ["init", "-q", templatesDir])
+  spawnSync("git", ["-C", templatesDir, "remote", "add", "origin", "git@github.com:glg/epiquery-templates.git"])
+  const services = ["epi-general-internal-service", "epi-general-service"]
+  const previousContainers = Object.fromEntries(services.map((service) => [service, {
+    exists: true,
+    mountSource: templatesDir,
+    running: true,
+  }]))
+  fs.writeFileSync(path.join(cacheRoot, "epiquery.json"), `${JSON.stringify({
+    baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
+    previousContainers,
+    status: "pending",
+    templatesDir,
+  })}\n`)
+
+  fs.writeFileSync(path.join(binDir, "docker"), `#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] === "exec" && args[2] === "node") {
+  process.stdout.write('[{"name":"fixture","driver":"fixture"}]')
+  process.exit(0)
+}
+if (args[0] === "inspect") {
+  process.stdout.write(args.some((arg) => arg.includes("Mounts"))
+    ? JSON.stringify([{ Source: ${JSON.stringify(templatesDir)}, Destination: "/epiquery-templates" }])
+    : "true")
+}
+`, { mode: 0o755 })
+  fs.writeFileSync(path.join(binDir, "curl"), "#!/bin/sh\ncase \"$*\" in *connections*) printf '%s\\n' '{\"message\":\"ok\",\"connections\":[{\"name\":\"fixture\",\"driver\":\"fixture\",\"server\":\"discard-me\",\"password\":\"discard-me\"}]}' ;; *) printf '%s\\n' '{\"message\":\"ok\"}' ;; esac\n", { mode: 0o755 })
+  fs.writeFileSync(
+    path.join(binDir, "glgroup"),
+    `#!/bin/sh\nprintf called > ${JSON.stringify(path.join(temporary, "glgroup-called"))}\nexit 1\n`,
+    { mode: 0o755 },
+  )
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)),
+      "epiquery", "ensure", "--templates-dir", templatesDir,
+      "--compose-root", composeRoot, "--config-root", configRoot,
+      "--cache-root", cacheRoot,
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+    },
+  )
+
+  assert.equal(result.status, 0, result.stderr)
+  const output = JSON.parse(result.stdout)
+  assert.equal(output.epiquery.status, "ready")
+  assert.equal(output.epiquery.composeRoot, composeRoot)
+  assert.equal(fs.existsSync(path.join(temporary, "glgroup-called")), false)
+  fs.rmSync(temporary, { recursive: true, force: true })
+})
+
+test("failed Epiquery replacement restores the previous mount and state", async () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-replace-"))
+  const configRoot = path.join(temporary, "gds.clusterconfig.dev")
+  const cacheRoot = path.join(temporary, "cache")
+  const binDir = path.join(temporary, "bin")
+  const previousTemplates = path.join(temporary, "templates-previous")
+  const interruptedTemplates = path.join(temporary, "templates-interrupted")
+  const requestedTemplates = path.join(temporary, "templates-requested")
+  fs.mkdirSync(configRoot)
+  fs.mkdirSync(cacheRoot)
+  fs.mkdirSync(binDir)
+  fs.writeFileSync(path.join(configRoot, "docker-compose.yaml"), "services: {}\n")
+  fs.writeFileSync(path.join(cacheRoot, "glgroup.json"), '{"environment":"development"}\n')
+
+  for (const templatesDir of [previousTemplates, interruptedTemplates, requestedTemplates]) {
+    fs.mkdirSync(templatesDir)
+    spawnSync("git", ["init", "-q", templatesDir])
+    spawnSync("git", ["-C", templatesDir, "remote", "add", "origin", "git@github.com:glg/epiquery-templates.git"])
+  }
+  const overrideFile = path.join(cacheRoot, "epiquery.override.yaml")
+  const stateFile = path.join(cacheRoot, "epiquery.json")
+  const mountedOverrideFile = path.join(cacheRoot, "mounted-before-interruption.yaml")
+  fs.writeFileSync(overrideFile, renderEpiqueryOverride(interruptedTemplates))
+  fs.writeFileSync(mountedOverrideFile, renderEpiqueryOverride(previousTemplates))
+  fs.writeFileSync(stateFile, `${JSON.stringify({
+    baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
+    overrideFile,
+    previousContainers: Object.fromEntries([
+      "epi-general-internal-service",
+      "epi-general-service",
+    ].map((service) => [service, {
+      exists: true,
+      mountSource: previousTemplates,
+      running: true,
+    }])),
+    status: "pending",
+    templatesDir: interruptedTemplates,
+  })}\n`)
+
+  const fakeDocker = path.join(binDir, "docker")
+  const activeOverrideFile = path.join(cacheRoot, "active-override")
+  fs.writeFileSync(activeOverrideFile, mountedOverrideFile)
+  fs.writeFileSync(fakeDocker, `#!/usr/bin/env node
+const fs = require("node:fs")
+const args = process.argv.slice(2)
+if (args[0] === "exec" && args[2] === "node") {
+  process.stdout.write('[{"name":"fixture","driver":"fixture"}]')
+  process.exit(0)
+}
+if (args[0] === "inspect") {
+  const activeOverride = fs.existsSync(${JSON.stringify(activeOverrideFile)})
+    ? fs.readFileSync(${JSON.stringify(activeOverrideFile)}, "utf8")
+    : ${JSON.stringify(overrideFile)}
+  const yaml = fs.readFileSync(activeOverride, "utf8")
+  const source = yaml.match(/source: (".*")/)?.[1]
+  const mount = source ? JSON.parse(source) : ${JSON.stringify(previousTemplates)}
+  if (args.some((arg) => arg.includes("Mounts"))) {
+    process.stdout.write(JSON.stringify([{ Source: mount, Destination: "/epiquery-templates" }]))
+  } else {
+    process.stdout.write("true")
+  }
+}
+`, { mode: 0o755 })
+  const fakeGlgroup = path.join(binDir, "glgroup")
+  fs.writeFileSync(fakeGlgroup, `#!/usr/bin/env node
+const fs = require("node:fs")
+const args = process.argv.slice(2)
+const fileIndex = args.indexOf("-f")
+if (fileIndex >= 0) {
+  const files = args[fileIndex + 1].split(" ")
+  fs.writeFileSync(${JSON.stringify(activeOverrideFile)}, files.at(-1))
+}
+`, { mode: 0o755 })
+  const fakeCurl = path.join(binDir, "curl")
+  fs.writeFileSync(fakeCurl, "#!/bin/sh\ncase \"$*\" in *connections*) printf '%s\\n' '{\"message\":\"ok\",\"connections\":[{\"name\":\"fixture\",\"driver\":\"fixture\",\"server\":\"discard-me\",\"config\":{\"password\":\"discard-me\"}}]}' ;; *) exit 1 ;; esac\n", { mode: 0o755 })
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)),
+      "epiquery", "ensure", "--templates-dir", requestedTemplates, "--replace",
+      "--config-root", configRoot, "--cache-root", cacheRoot, "--timeout", "0.01",
+    ],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+    },
+  )
+
+  assert.equal(result.status, 1, result.stderr)
+  assert.equal(JSON.parse(result.stderr).error.code, "EPIQUERY_DIAGNOSTIC_TIMEOUT")
+  const state = JSON.parse(fs.readFileSync(stateFile, "utf8"))
+  assert.equal(state.status, "ready")
+  assert.equal(state.templatesDir, fs.realpathSync(previousTemplates))
+  assert.match(fs.readFileSync(state.overrideFile, "utf8"), new RegExp(fs.realpathSync(previousTemplates)))
+  const requestedOverride = path.join(
+    cacheRoot,
+    `epiquery-${createHash("sha256").update(fs.realpathSync(requestedTemplates)).digest("hex").slice(0, 16)}.override.yaml`,
+  )
+  assert.equal(fs.existsSync(requestedOverride), false)
   fs.rmSync(temporary, { recursive: true, force: true })
 })
 
@@ -404,6 +726,8 @@ test("failed project setup leaves a pending cleanup journal", () => {
   const binDir = path.join(temporary, "bin")
   fs.mkdirSync(configRoot)
   fs.mkdirSync(projectRoot)
+  spawnSync("git", ["init", "-q", projectRoot])
+  spawnSync("git", ["-C", projectRoot, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-qm", "fixture"])
   fs.mkdirSync(binDir)
   fs.writeFileSync(path.join(configRoot, "docker-compose.yaml"), "services: {}\n")
   fs.mkdirSync(cacheRoot)

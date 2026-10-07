@@ -23,6 +23,29 @@ const EPIQUERY_SERVICES = [
   "epi-general-service",
 ]
 
+// Fingerprint HEAD plus file contents so edits invalidate a reused host process.
+function revision(root) {
+  root = fs.realpathSync(root)
+  const git = (args, raw = false) => {
+    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", timeout: 30_000, maxBuffer: 32 * 1024 * 1024 })
+    if (result.error || result.status !== 0) throw new Error(`Git inspection failed: ${args[0]}`)
+    return raw ? result.stdout : result.stdout.trim()
+  }
+  const commit = git(["rev-parse", "HEAD"])
+  const files = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], true).split("\0").filter(Boolean).sort()
+  const hash = createHash("sha256").update(commit)
+  for (const file of files) {
+    hash.update(`\0${file}\0`)
+    const absolute = path.join(root, file)
+    if (!fs.existsSync(absolute)) { hash.update("deleted"); continue }
+    const stat = fs.lstatSync(absolute)
+    hash.update(String(stat.mode))
+    if (stat.isSymbolicLink()) hash.update(fs.readlinkSync(absolute))
+    else if (stat.isFile()) hash.update(fs.readFileSync(absolute))
+  }
+  return { root, commit, fingerprint: hash.digest("hex"), clean: git(["status", "--porcelain"]) === "" }
+}
+
 class HarnessError extends Error {
   constructor(code, message, details = null, exitCode = 1) {
     super(message)
@@ -117,6 +140,54 @@ export function renderEpiqueryOverride(templatesDir) {
     ...EPIQUERY_SERVICES.map(service),
     "",
   ].join("\n")
+}
+
+export function inspectTemplatesCheckout(templatesDir) {
+  const root = path.resolve(templatesDir)
+  const git = (args) => {
+    const result = spawnSync("git", ["-C", root, ...args], {
+      encoding: "utf8",
+      maxBuffer: 20 * 1024 * 1024,
+      timeout: 30_000,
+    })
+    if (result.error || result.status !== 0) {
+      throw new HarnessError(
+        "TEMPLATES_GIT_FAILED",
+        `could not inspect Epiquery templates checkout: ${root}`,
+        { stderr: redact(result.stderr || result.error?.message || "not a Git checkout") },
+        2,
+      )
+    }
+    return result.stdout
+  }
+
+  const branch = git(["branch", "--show-current"]).trim() || "(detached HEAD)"
+  const commit = commandOutput("git", ["-C", root, "rev-parse", "--verify", "HEAD"]) ||
+    "(unborn HEAD)"
+  const status = git(["status", "--porcelain=v1", "--untracked-files=all"])
+  const statusLines = status.split("\n").filter(Boolean)
+  const dirtyFiles = statusLines.map((line) => line.slice(3))
+  const diff = [git(["diff", "--binary", "--"]), git(["diff", "--cached", "--binary", "--"])].join("\0")
+  const untracked = dirtyFiles
+    .filter((file) =>
+      statusLines.some((line) => line.startsWith("?? ") && line.slice(3) === file)
+    )
+    .map((file) => {
+      const absolute = path.resolve(root, file)
+      if (!absolute.startsWith(`${root}${path.sep}`)) {
+        return `${file}:outside-checkout`
+      }
+      try {
+        const digest = createHash("sha256").update(fs.readFileSync(absolute)).digest("hex")
+        return `${file}:${digest}`
+      } catch {
+        return `${file}:unreadable`
+      }
+    })
+  const fingerprint = createHash("sha256")
+    .update(`${branch}\0${commit}\0${status}\0${diff}\0${untracked.join("\0")}`)
+    .digest("hex")
+  return { branch, commit, dirty: dirtyFiles.length > 0, dirtyFiles, fingerprint }
 }
 
 function executableSql(sql) {
@@ -235,7 +306,7 @@ export function findEpiqueryErrors(value) {
 }
 
 export function parseCurlResponse(output) {
-  const match = String(output).match(/\n(\d{3})\s*$/)
+  const match = String(output).match(/\n(\d{3})(?:\n([^\n]*))?\s*$/)
   if (!match) {
     throw new HarnessError(
       "INVALID_HTTP_RESPONSE",
@@ -243,14 +314,37 @@ export function parseCurlResponse(output) {
     )
   }
   return {
+    contentType: match[2]?.trim() || null,
     status: Number(match[1]),
     body: String(output).slice(0, match.index),
+  }
+}
+
+export function parseEpiqueryBody(response) {
+  if (
+    response.body.trim() === "" &&
+    response.status >= 200 &&
+    response.status < 300 &&
+    /^application\/json(?:\s*;|$)/i.test(response.contentType || "")
+  ) {
+    // Epiquery's epiquery1 Salesforce driver emits no rowset for zero records.
+    return []
+  }
+  try {
+    return JSON.parse(response.body)
+  } catch {
+    throw new HarnessError(
+      "INVALID_EPIQUERY_RESPONSE",
+      "Epiquery did not return JSON",
+      { httpStatus: response.status, contentType: response.contentType },
+    )
   }
 }
 
 function bootstrapOperation({ cacheFile, composeFile, configRoot }) {
   return {
     command: "glgroup",
+    cwd: path.dirname(composeFile),
     args: [
       "localdev",
       "bootstrap",
@@ -284,6 +378,7 @@ function upOperation(options) {
   const files = composeFiles(options)
   return {
     command: "glgroup",
+    cwd: options.composeRoot || path.dirname(options.composeFile),
     args: [
       "localdev",
       "up",
@@ -307,6 +402,7 @@ export function buildProjectEnsurePlan(options) {
       : []),
     {
       command: "glgroup",
+      cwd: options.composeRoot || path.dirname(options.composeFile),
       args: [
         "localdev",
         "host-app",
@@ -372,7 +468,9 @@ Epiquery options:
   --summary-only               Omit the response body from successful output
 
 Shared options:
-  --config-root <path>         gds.clusterconfig.dev checkout
+  --config-root <path>         GLG headquarters/config checkout for secret hydration
+  --compose-root <path>        Project directory containing docker-compose.yaml
+                               (defaults to --config-root)
   --cache-root <path>          Harness state directory
   --registry <path>            Project metadata registry
   --timeout <seconds>          Readiness timeout (default: 90)
@@ -462,11 +560,19 @@ function runtimePaths(options = {}) {
   const cacheRoot = resolvedPath(
     options.cacheRoot || process.env.GLG_LOCALDEV_CACHE_ROOT || DEFAULT_CACHE_ROOT,
   )
+  const savedEpiqueryState = readJson(path.join(cacheRoot, "epiquery.json"), null)
+  const composeRoot = resolvedPath(
+    options.composeRoot ||
+      process.env.GLG_LOCALDEV_COMPOSE_ROOT ||
+      savedEpiqueryState?.composeRoot ||
+      configRoot,
+  )
   return {
     cacheRoot,
     cacheFile: path.join(cacheRoot, "glgroup.json"),
-    committedOverride: path.join(configRoot, "docker-compose.override.yaml"),
-    composeFile: path.join(configRoot, "docker-compose.yaml"),
+    committedOverride: path.join(composeRoot, "docker-compose.override.yaml"),
+    composeFile: path.join(composeRoot, "docker-compose.yaml"),
+    composeRoot,
     configRoot,
     epiqueryOverride: path.join(cacheRoot, "epiquery.override.yaml"),
     epiqueryState: path.join(cacheRoot, "epiquery.json"),
@@ -510,7 +616,8 @@ function runOperation(operation, context = {}) {
       `${operation.command} exited with status ${result.status}`,
       {
         command: commandDisplay(operation),
-        stderr: redact(result.stderr || result.stdout),
+        // GLgroup may include hydrated secret values in debug/error output.
+        stderr: operation.command === "glgroup" ? "output suppressed" : redact(result.stderr || result.stdout),
       },
     )
   }
@@ -547,7 +654,7 @@ function writeJson(file, value) {
 }
 
 function isProcessAlive(pid) {
-  if (!Number.isInteger(Number(pid))) return false
+  if (!Number.isInteger(Number(pid)) || Number(pid) <= 0) return false
   try {
     process.kill(Number(pid), 0)
     return true
@@ -801,6 +908,7 @@ async function ensureProjectProcess({
   projectRoot,
   stateFile,
   timeoutMs,
+  checkout,
 }) {
   const existingState = readJson(stateFile, null)
   const listeners = listenerPids(project.port)
@@ -808,6 +916,7 @@ async function ensureProjectProcess({
   const conflicting = listeners.filter((pid) => !belongsToProject(pid, projectRoot))
 
   if (matching) {
+    assertReusableHostState(existingState, checkout, project)
     const matchingGroupId = processGroupId(matching)
     const currentIdentity = existingState?.pid
       ? processIdentity(existingState.pid)
@@ -817,6 +926,7 @@ async function ensureProjectProcess({
       existingState.processGroupId === matchingGroupId &&
       sameProcessIdentity(existingState.processIdentity, currentIdentity),
     )
+    if (!owned) throw new HarnessError("HOST_PROCESS_IDENTITY_CHANGED", "the listener is not the previously owned process; preserve it and inspect before restarting", null, 3)
     return {
       listeningPid: matching,
       owned,
@@ -901,8 +1011,27 @@ async function ensureProjectProcess({
   }
 }
 
+export function assertReusableHostState(state, checkout, project) {
+  if (
+    !state?.checkout?.fingerprint ||
+    state.checkout.fingerprint !== checkout.fingerprint ||
+    JSON.stringify(state.command) !== JSON.stringify(project.command)
+  ) throw new HarnessError(
+    "HOST_PROCESS_FRESHNESS_UNKNOWN",
+    "matching listener CWD does not prove current code; stop the harness-owned process and restart, or inspect the external listener explicitly",
+    null, 3,
+  )
+}
+
 function activeEpiqueryOverride(paths) {
   const state = readJson(paths.epiqueryState, null)
+  if (state?.status === "pending") {
+    if (
+      state.previousState?.status === "ready" &&
+      fs.existsSync(state.previousState.overrideFile)
+    ) return state.previousState.overrideFile
+    return null
+  }
   if (!state || !fs.existsSync(state.overrideFile)) return null
   return state.overrideFile
 }
@@ -916,6 +1045,7 @@ function planOptions(paths, project = null) {
     committedOverrideExists: fs.existsSync(paths.committedOverride),
     composeExists: fs.existsSync(paths.composeFile),
     composeFile: paths.composeFile,
+    composeRoot: paths.composeRoot,
     configRoot: paths.configRoot,
     epiqueryOverride: activeEpiqueryOverride(paths),
     project,
@@ -931,6 +1061,25 @@ function validateConfigRoot(paths) {
       2,
     )
   }
+  if (!fs.existsSync(paths.composeRoot) || !fs.statSync(paths.composeRoot).isDirectory()) {
+    throw new HarnessError(
+      "COMPOSE_ROOT_NOT_FOUND",
+      `localdev Compose project directory not found: ${paths.composeRoot}`,
+      null,
+      2,
+    )
+  }
+}
+
+function applyStoredComposeRoot(paths, options, state) {
+  if (
+    options.composeRoot ||
+    process.env.GLG_LOCALDEV_COMPOSE_ROOT ||
+    !state?.composeRoot
+  ) return
+  paths.composeRoot = resolvedPath(state.composeRoot)
+  paths.composeFile = path.join(paths.composeRoot, "docker-compose.yaml")
+  paths.committedOverride = path.join(paths.composeRoot, "docker-compose.override.yaml")
 }
 
 function executePlan(plan, context) {
@@ -1018,6 +1167,55 @@ function validateTemplatesDirectory(templatesDir) {
   }
 }
 
+function previousEpiqueryState(paths, existing, requestedTemplatesDir) {
+  if (existing?.status === "ready") {
+    return { ...existing, composeRoot: existing.composeRoot || paths.composeRoot }
+  }
+  if (existing?.previousState?.status === "ready") {
+    return {
+      ...existing.previousState,
+      composeRoot: existing.previousState.composeRoot || paths.composeRoot,
+    }
+  }
+  if (existing?.status !== "pending") return null
+
+  const priorContainers = Object.values(existing.previousContainers || {})
+  const mountSources = priorContainers.map((container) => container.mountSource)
+  if (
+    priorContainers.length !== EPIQUERY_SERVICES.length ||
+    priorContainers.some((container) => !container.running) ||
+    mountSources.some((source) => !source || canonicalPath(source) !== canonicalPath(mountSources[0])) ||
+    canonicalPath(mountSources[0]) === canonicalPath(requestedTemplatesDir)
+  ) {
+    return null
+  }
+
+  const templatesDir = canonicalPath(mountSources[0])
+  try {
+    validateTemplatesDirectory(templatesDir)
+    const checkout = inspectTemplatesCheckout(templatesDir)
+    const overrideFile = path.join(
+      paths.cacheRoot,
+      `epiquery-${createHash("sha256")
+        .update(templatesDir)
+        .digest("hex")
+        .slice(0, 16)}.override.yaml`,
+    )
+    return {
+      baseUrl: existing.baseUrl || "https://local.dev.glgresearch.com/epi-general-internal",
+      checkout,
+      composeRoot: existing.composeRoot || paths.composeRoot,
+      containers: existing.previousContainers,
+      createdAt: existing.createdAt || new Date().toISOString(),
+      overrideFile,
+      status: "ready",
+      templatesDir,
+    }
+  } catch {
+    return null
+  }
+}
+
 function inspectContainer(name) {
   const inspect = (format) => {
     const result = spawnSync("docker", ["inspect", "--format", format, name], {
@@ -1085,6 +1283,7 @@ function verifyEpiqueryMounts(templatesDir) {
       "EPIQUERY_MOUNT_VERIFY_FAILED",
       "Epiquery containers are not using the requested template worktree",
       { expected, containers },
+      3,
     )
   }
   return containers
@@ -1116,6 +1315,60 @@ async function waitForDiagnostic(baseUrl, timeoutMs) {
     `Epiquery diagnostic was not ready within ${timeoutMs / 1000}s`,
     { url },
   )
+}
+
+export function normalizeEpiqueryConnections(value) {
+  const connections = value && !Array.isArray(value) && value.message === "ok"
+    ? value.connections
+    : value
+  if (!Array.isArray(connections) || connections.length === 0) return null
+  const normalized = []
+  for (const entry of connections) {
+    if (!entry || typeof entry.name !== "string" || typeof entry.driver !== "string") return null
+    normalized.push({ name: entry.name, driver: entry.driver })
+  }
+  return normalized.sort((left, right) => left.name.localeCompare(right.name) || left.driver.localeCompare(right.driver))
+}
+
+async function refreshEpiqueryProxyRoutes(timeoutMs) {
+  const routes = [
+    { route: "epi-general-internal", service: "epi-general-internal-service", proxy: "epi-general-internal-nginx", headers: false },
+    { route: "epi-general", service: "epi-general-service", proxy: "epi-general-nginx", headers: true },
+  ]
+  for (const { proxy } of routes) {
+    for (const args of [
+      ["exec", proxy, "/usr/local/openresty/nginx/sbin/nginx", "-c", "/nginx/nginx-prod.conf", "-t"],
+      ["exec", proxy, "/usr/local/openresty/nginx/sbin/nginx", "-c", "/nginx/nginx-prod.conf", "-s", "reload"],
+    ]) {
+      const result = spawnSync("docker", args, { encoding: "utf8", timeout: 30_000 })
+      if (result.error || result.status !== 0) {
+        throw new HarnessError("EPIQUERY_PROXY_REFRESH_FAILED", `could not refresh ${proxy} nginx route`, { proxy })
+      }
+    }
+  }
+  // nginx reloads workers asynchronously; allow the new DNS resolutions to settle.
+  await wait(Math.min(1000, timeoutMs))
+  for (const { route, service, headers } of routes) {
+    const directOutput = commandOutput("docker", ["exec", service, "node", "-e", 'fetch("http://127.0.0.1:8080/connections").then(async (response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); const body = await response.json(); if (body?.message !== "ok" || !Array.isArray(body.connections)) throw new Error("invalid connections response"); const safe = body.connections.map(({ name, driver }) => ({ name, driver })); process.stdout.write(JSON.stringify(safe)); }).catch(() => process.exit(1))'], { timeout: 15_000 })
+    let expected
+    try { expected = normalizeEpiqueryConnections(JSON.parse(directOutput)) } catch { expected = null }
+    if (!expected) throw new HarnessError("EPIQUERY_CONNECTIONS_UNAVAILABLE", `could not read safe connection identities from ${service}`, { service })
+    const url = `https://local.dev.glgresearch.com/${route}/connections`
+    const deadline = Date.now() + timeoutMs
+    let matched = false
+    let observed = null
+    while (Date.now() < deadline && !matched) {
+      const headerFile = headers && process.env.GLG_LOCALDEV_READINESS_HEADERS_FILE
+      const args = ["--silent", "--show-error", "--max-time", "5", ...(headerFile ? ["--header", `@${headerFile}`] : []), url]
+      const output = commandOutput("curl", args)
+      try {
+        observed = normalizeEpiqueryConnections(JSON.parse(output))
+        matched = JSON.stringify(observed) === JSON.stringify(expected)
+      } catch { observed = null }
+      if (!matched) await wait(1000)
+    }
+    if (!matched) throw new HarnessError("EPIQUERY_ROUTE_MISMATCH", `Epiquery ${route} proxy does not match ${service}; verify nginx DNS refresh and route configuration`, { route, service, expected, observed })
+  }
 }
 
 function parseParams(value) {
@@ -1155,6 +1408,7 @@ async function ensureProject(options) {
   validateConfigRoot(paths)
   const projectRoot = canonicalPath(resolvedPath(options.root || process.cwd()))
   const { project, slug } = resolveProject(projectRoot, options, paths)
+  const checkout = options.dryRun ? null : revision(projectRoot)
   const timeoutMs = Number(options.timeout || 90) * 1000
   const context = { dryRun: Boolean(options.dryRun), operations: [] }
   const stateFile = projectStatePath(paths, projectRoot)
@@ -1188,11 +1442,14 @@ async function ensureProject(options) {
   const plan = buildProjectEnsurePlan(planOptions(paths, project))
 
   const pendingState = {
+    ...existingState,
+    checkout,
     command: project.command || null,
+    composeRoot: paths.composeRoot,
     createdAt: existingState?.createdAt || new Date().toISOString(),
     hostAppService: `${project.service}-hostapp`,
-    owned: false,
-    pid: null,
+    owned: existingState?.owned || false,
+    pid: existingState?.pid || null,
     port: project.port,
     root: projectRoot,
     securityMode: project.securityMode,
@@ -1200,8 +1457,13 @@ async function ensureProject(options) {
     slug,
     status: "pending",
   }
-  if (!context.dryRun) writeJson(stateFile, pendingState)
-  executePlan(plan, context)
+  // A setup failure still needs sidecar cleanup, without replacing the previous
+  // process record that reuse checks need to establish ownership and freshness.
+  try { executePlan(plan, context) }
+  catch (error) {
+    if (!context.dryRun) writeJson(stateFile, existingState ? { ...existingState, status: "setup-failed" } : pendingState)
+    throw error
+  }
   const processState = await ensureProjectProcess({
     context,
     noStart: Boolean(options.noStart),
@@ -1213,6 +1475,7 @@ async function ensureProject(options) {
     projectRoot,
     stateFile,
     timeoutMs,
+    checkout,
   })
 
   if (context.dryRun) {
@@ -1247,6 +1510,7 @@ async function ensureProject(options) {
     processIdentity: processState.processIdentity,
     route,
     status: "ready",
+    validationScope: "process-and-route-readiness",
     updatedAt: new Date().toISOString(),
   }
   writeJson(stateFile, state)
@@ -1272,6 +1536,7 @@ async function ensureEpiquery(options) {
   }
   const templatesDir = canonicalPath(resolvedPath(options.templatesDir))
   validateTemplatesDirectory(templatesDir)
+  const templatesCheckout = inspectTemplatesCheckout(templatesDir)
   const timeoutMs = Number(options.timeout || 90) * 1000
   const context = { dryRun: Boolean(options.dryRun), operations: [] }
   const existing = readJson(paths.epiqueryState, null)
@@ -1288,54 +1553,144 @@ async function ensureEpiquery(options) {
     )
   }
 
+  const previousState = previousEpiqueryState(paths, existing, templatesDir)
+  const previousOverrideFile = previousState?.overrideFile || paths.epiqueryOverride
+  if (!context.dryRun && previousState && !fs.existsSync(previousOverrideFile)) {
+    fs.writeFileSync(
+      previousOverrideFile,
+      renderEpiqueryOverride(previousState.templatesDir),
+      { mode: 0o600 },
+    )
+  }
+  const previousOverrideExists = !context.dryRun && fs.existsSync(previousOverrideFile)
+  const overrideFile = path.join(
+    paths.cacheRoot,
+    `epiquery-${createHash("sha256")
+      .update(templatesDir)
+      .digest("hex")
+      .slice(0, 16)}.override.yaml`,
+  )
   const previousContainers = context.dryRun ? {} : epiqueryContainerState()
   if (!context.dryRun) {
     fs.mkdirSync(paths.cacheRoot, { recursive: true })
-    fs.writeFileSync(paths.epiqueryOverride, renderEpiqueryOverride(templatesDir), {
+    fs.writeFileSync(overrideFile, renderEpiqueryOverride(templatesDir), {
       mode: 0o600,
     })
     writeJson(paths.epiqueryState, {
       baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
       createdAt: existing?.createdAt || new Date().toISOString(),
-      overrideFile: paths.epiqueryOverride,
+      composeRoot: paths.composeRoot,
+      overrideFile,
       previousContainers,
+      previousState,
       status: "pending",
       templatesDir,
     })
   }
-  const plan = buildEpiqueryEnsurePlan({
-    ...planOptions(paths),
-    epiqueryOverride: paths.epiqueryOverride,
-  })
-  executePlan(plan, context)
-
-  if (context.dryRun) {
-    return {
-      ok: true,
-      action: "epiquery.ensure",
-      dryRun: true,
-      operations: context.operations,
-      overrideFile: paths.epiqueryOverride,
-      templatesDir,
-    }
-  }
-
-  const containers = verifyEpiqueryMounts(templatesDir)
-  const baseUrl = "https://local.dev.glgresearch.com/epi-general-internal"
-  const diagnostic = await waitForDiagnostic(baseUrl, timeoutMs)
-  const state = {
-    baseUrl,
+  const readyState = (containers, diagnostic) => ({
+    baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
+    checkout: templatesCheckout,
+    composeRoot: paths.composeRoot,
     containers,
-    createdAt: new Date().toISOString(),
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    diagnostic: diagnostic.diagnostic,
     diagnosticUrl: diagnostic.url,
-    overrideFile: paths.epiqueryOverride,
+    overrideFile,
     previousContainers,
     status: "ready",
     templatesDir,
     updatedAt: new Date().toISOString(),
+  })
+  const persistReadyState = (state) => {
+    writeJson(paths.epiqueryState, state)
+    if (previousState?.overrideFile && previousState.overrideFile !== overrideFile) {
+      fs.rmSync(previousState.overrideFile, { force: true })
+    }
+    return { ok: true, action: "epiquery.ensure", epiquery: state }
   }
-  writeJson(paths.epiqueryState, state)
-  return { ok: true, action: "epiquery.ensure", epiquery: state }
+
+  if (!context.dryRun) {
+    const currentContainers = epiqueryContainerState()
+    const alreadyMounted = Object.values(currentContainers).every(
+      (container) =>
+        container.running && container.mountSource === canonicalPath(templatesDir),
+    )
+    if (alreadyMounted) {
+      const baseUrl = "https://local.dev.glgresearch.com/epi-general-internal"
+      await refreshEpiqueryProxyRoutes(timeoutMs)
+      const diagnostic = await waitForDiagnostic(baseUrl, timeoutMs)
+      return persistReadyState(
+        readyState(verifyEpiqueryMounts(templatesDir), diagnostic),
+      )
+    }
+  }
+
+  const plan = buildEpiqueryEnsurePlan({
+    ...planOptions(paths),
+    epiqueryOverride: overrideFile,
+  })
+  try {
+    executePlan(plan, context)
+
+    if (context.dryRun) {
+      return {
+        ok: true,
+        action: "epiquery.ensure",
+        checkout: templatesCheckout,
+        dryRun: true,
+        operations: context.operations,
+        overrideFile,
+        templatesDir,
+      }
+    }
+
+    const containers = verifyEpiqueryMounts(templatesDir)
+    const baseUrl = "https://local.dev.glgresearch.com/epi-general-internal"
+    await refreshEpiqueryProxyRoutes(timeoutMs)
+    const diagnostic = await waitForDiagnostic(baseUrl, timeoutMs)
+    return persistReadyState(readyState(containers, diagnostic))
+  } catch (error) {
+    if (context.dryRun || !previousState || !previousOverrideExists) throw error
+
+    try {
+      const restorePlan = buildEpiqueryEnsurePlan({
+        ...planOptions(paths),
+        epiqueryOverride: previousOverrideFile,
+      })
+      executePlan(restorePlan, { operations: [] })
+      const containers = verifyEpiqueryMounts(previousState.templatesDir)
+      await refreshEpiqueryProxyRoutes(timeoutMs)
+      writeJson(paths.epiqueryState, { ...previousState, containers })
+      if (overrideFile !== previousOverrideFile) fs.rmSync(overrideFile, { force: true })
+      if (error instanceof HarnessError) {
+        error.details = {
+          ...(error.details || {}),
+          recovery: "restored previous Epiquery template mount",
+          restoredTemplatesDir: previousState.templatesDir,
+        }
+      }
+    } catch (recoveryError) {
+      writeJson(paths.epiqueryState, {
+        ...previousState,
+        recoveryError: recoveryError.message,
+        requestedOverrideFile: overrideFile,
+        requestedTemplatesDir: templatesDir,
+        status: "recovery-failed",
+      })
+      throw new HarnessError(
+        "EPIQUERY_RECOVERY_FAILED",
+        "Epiquery replacement failed and the previous mount could not be restored; inspect status before retrying",
+        {
+          originalError: error.message,
+          recoveryError: recoveryError.message,
+          requestedTemplatesDir: templatesDir,
+          previousTemplatesDir: previousState.templatesDir,
+        },
+        3,
+      )
+    }
+    throw error
+  }
 }
 
 async function queryEpiquery(options) {
@@ -1360,10 +1715,21 @@ async function queryEpiquery(options) {
       3,
     )
   }
+  const templatesDir = canonicalPath(state.templatesDir)
+  const currentCheckout = inspectTemplatesCheckout(templatesDir)
+  if (state.checkout?.fingerprint && currentCheckout.fingerprint !== state.checkout.fingerprint) {
+    throw new HarnessError(
+      "EPIQUERY_CHECKOUT_CHANGED",
+      "the selected Epiquery templates checkout changed after ensure; run epiquery ensure again before querying",
+      { ensuredCheckout: state.checkout, currentCheckout, templatesDir },
+      3,
+    )
+  }
+  if (!options.dryRun) verifyEpiqueryMounts(templatesDir)
   if (!options.connection) {
     throw new HarnessError("MISSING_CONNECTION", "--connection is required", null, 2)
   }
-  const template = resolveTemplateFile(state.templatesDir, options.template)
+  const template = resolveTemplateFile(templatesDir, options.template)
   const sql = fs.readFileSync(template.file, "utf8")
   if (requiresWriteAuthorization(template.relative, sql) && !options.allowWrite) {
     throw new HarnessError(
@@ -1381,6 +1747,7 @@ async function queryEpiquery(options) {
       action: "epiquery.query",
       dryRun: true,
       connection: options.connection,
+      checkout: currentCheckout,
       ensure: ensurePlan,
       template: template.relative,
       url,
@@ -1404,7 +1771,7 @@ async function queryEpiquery(options) {
       "--data-binary",
       `@${paramsFile}`,
       "--write-out",
-      "\n%{http_code}",
+      "\n%{http_code}\n%{content_type}",
       url,
     ], {
       encoding: "utf8",
@@ -1422,16 +1789,7 @@ async function queryEpiquery(options) {
     )
   }
   const response = parseCurlResponse(result.stdout)
-  let parsed
-  try {
-    parsed = JSON.parse(response.body)
-  } catch {
-    throw new HarnessError(
-      "INVALID_EPIQUERY_RESPONSE",
-      "Epiquery did not return JSON",
-      { httpStatus: response.status },
-    )
-  }
+  const parsed = parseEpiqueryBody(response)
   const errors = findEpiqueryErrors(parsed)
   if (response.status >= 400 || errors.length > 0) {
     throw new HarnessError(
@@ -1445,6 +1803,7 @@ async function queryEpiquery(options) {
     ok: true,
     action: "epiquery.query",
     connection: options.connection,
+    checkout: currentCheckout,
     httpStatus: response.status,
     response: options.summaryOnly ? undefined : parsed,
     resultCount: Array.isArray(parsed) ? parsed.length : null,
@@ -1460,6 +1819,7 @@ async function stopProject(options) {
   if (!state) {
     return { ok: true, action: "project.stop", changed: false, projectRoot }
   }
+  applyStoredComposeRoot(paths, options, state)
 
   const context = { dryRun: Boolean(options.dryRun), operations: [] }
   let processStopped = false
@@ -1571,6 +1931,7 @@ function stopEpiquery(options) {
   }
   if (!context.dryRun) {
     fs.rmSync(state.overrideFile, { force: true })
+    fs.rmSync(paths.epiqueryOverride, { force: true })
     fs.rmSync(paths.epiqueryState, { force: true })
   }
   return {
@@ -1602,7 +1963,33 @@ function harnessStatus(options) {
       })
     }
   }
-  const epiquery = readJson(paths.epiqueryState, null)
+  const epiqueryState = readJson(paths.epiqueryState, null)
+  let epiquery = epiqueryState
+  if (epiqueryState?.templatesDir) {
+    try {
+      const currentCheckout = inspectTemplatesCheckout(epiqueryState.templatesDir)
+      epiquery = {
+        ...epiqueryState,
+        currentCheckout,
+        checkoutChanged: Boolean(
+          epiqueryState.checkout?.fingerprint &&
+          currentCheckout.fingerprint !== epiqueryState.checkout.fingerprint,
+        ),
+        currentContainers: epiqueryContainerState(),
+      }
+      epiquery.mountsMatch = Object.values(epiquery.currentContainers).every(
+        (container) =>
+          container.running &&
+          container.mountSource === canonicalPath(epiqueryState.templatesDir),
+      )
+    } catch (error) {
+      epiquery = {
+        ...epiqueryState,
+        checkoutError: error.message,
+        currentContainers: epiqueryContainerState(),
+      }
+    }
+  }
   return {
     ok: true,
     action: "status",
@@ -1660,6 +2047,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SCRIPT_PATH) {
+if (process.argv[1] && fs.existsSync(process.argv[1]) && canonicalPath(process.argv[1]) === SCRIPT_PATH) {
   await main()
 }

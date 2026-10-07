@@ -4,29 +4,49 @@
       "service": "consultations-api",
       "port": 3020,
       "securityMode": "verifiedSession",
-      "command": ["npm", "run", "dev"],
-      "portEnv": "PORT"
+      "command": [
+        "npm",
+        "run",
+        "dev"
+      ],
+      "portEnv": "PORT",
+      "mode": "host"
     },
     "glg/prism": {
       "service": "prism",
       "port": 8700,
       "securityMode": "verifiedSession",
-      "command": ["npm", "run", "dev"],
-      "portEnv": null
+      "command": [
+        "npm",
+        "run",
+        "dev"
+      ],
+      "portEnv": null,
+      "mode": "host"
     },
     "glg/settings-api": {
       "service": "settings-api",
       "port": 4000,
       "securityMode": "verifiedSession",
-      "command": ["npm", "run", "local"],
-      "portEnv": "PORT"
+      "command": [
+        "npm",
+        "run",
+        "local"
+      ],
+      "portEnv": "PORT",
+      "mode": "host"
     },
     "glg/streamliner": {
       "service": "streamliner",
       "port": 9090,
       "securityMode": "verifiedSession",
-      "command": ["npm", "run", "local"],
-      "portEnv": "PORT"
+      "command": [
+        "npm",
+        "run",
+        "local"
+      ],
+      "portEnv": "PORT",
+      "mode": "host"
     }
   }
 }
