@@ -128,7 +128,12 @@ fi
 
 PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
 trap 'rm -f "$PROMPT_FILE"' EXIT
-printf '%s\n' "/workon ${REPO_NAME}#${ISSUE_NUM}" > "$PROMPT_FILE"
+printf '%s\n' \
+  "/workon ${REPO_NAME}#${ISSUE_NUM}" \
+  "Invoke the workon skill before implementing; load and follow its instructions in this session." \
+  "Work in this prepared lane; do not create a duplicate lane or invoke /workon recursively." \
+  "End at workon's staged, uncommitted human-review handoff. Commit and PR publication are separate user requests." \
+  > "$PROMPT_FILE"
 
 # Reuse live lanes. Reopen closed worktrees through add so --agent applies;
 # open has no agent override. File-only mode refreshes the stored prompt on the

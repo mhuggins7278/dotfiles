@@ -1,6 +1,11 @@
 {
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "plugins": ["/Users/mhuggins/.dotfiles/config/opencode/cli-plugins/workmux-status"],
   "theme": {
     "name": "tokyonight"
+  },
+  "tabs": {
+    "mode": "off"
   },
   "keybinds": {
     "session.sidebar.toggle": "<leader>b",

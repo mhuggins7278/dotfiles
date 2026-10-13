@@ -1,0 +1,9 @@
+{
+  "name": "workmux-status",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./tui.ts",
+    "./tui": "./tui.ts"
+  }
+}

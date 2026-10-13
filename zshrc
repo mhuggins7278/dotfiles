@@ -159,8 +159,8 @@ zle -N fzf-history-widget
 # fnm (Fast Node Manager)
 eval "$(fnm env --shell zsh)"
 
-# OpenCode 2 beta
-path=("$HOME/.dotfiles/scripts" "$HOME/.opencode/bin" $path)
+# Local scripts
+path=("$HOME/.dotfiles/scripts" $path)
 
 # Ensure Ctrl+R uses fzf for history search (after all plugins loaded)
 bindkey '^R' fzf-history-widget

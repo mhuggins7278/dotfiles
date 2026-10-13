@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url"
 import test from "node:test"
 
 for (const lane of ["new", "closed", "open"]) {
-  test(`agent-fix ${lane} lane preserves orchestrator selection and its prompt`, (t) => {
+  test(`agent-fix ${lane} lane invokes the shared workon skill with bounded authorization`, (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-fix-test-"))
     t.after(() => fs.rmSync(root, { recursive: true, force: true }))
     const repo = path.join(root, "repo with spaces")
@@ -59,7 +59,11 @@ if (args[0] === "list") {
     })
     assert.equal(result.status, 0, result.stderr || result.stdout)
     const launch = JSON.parse(fs.readFileSync(path.join(root, "launch.json"), "utf8"))
-    assert.equal(launch.prompt, "/workon fixture/repo#123\n")
+    assert.equal(launch.prompt.split("\n")[0], "/workon fixture/repo#123")
+    assert.match(launch.prompt, /Invoke the workon skill before implementing; load and follow its instructions in this session/)
+    assert.match(launch.prompt, /Work in this prepared lane/)
+    assert.match(launch.prompt, /staged, uncommitted human-review handoff/)
+    assert.match(launch.prompt, /Commit and PR publication are separate user requests/)
     assert.equal(fs.existsSync(launch.promptPath), false)
     if (lane === "open") {
       assert.deepEqual(launch.args.slice(0, 3), ["send", "issue-123", "--file"])

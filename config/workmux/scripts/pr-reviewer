@@ -2,8 +2,48 @@
 
 set -uo pipefail
 
+has_prompt=false
+client_arguments=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --prompt)
+      if [ "$#" -lt 2 ]; then
+        echo "[workmux] --prompt requires a value" >&2
+        exit 2
+      fi
+      has_prompt=true
+      prompt="$2"
+      shift
+      ;;
+    --prompt=*)
+      has_prompt=true
+      prompt="${1#--prompt=}"
+      ;;
+    *) client_arguments+=("$1") ;;
+  esac
+  shift
+done
+
+if [ "$has_prompt" = false ]; then
+  branch=$(git branch --show-current 2>/dev/null)
+  prompt_file=".workmux/PROMPT-${branch}.md"
+  if [ -n "$branch" ] && [ -f "$prompt_file" ]; then
+    prompt=$(<"$prompt_file")
+  else
+    echo "[workmux] reviewer prompt was not supplied" >&2
+    exit 1
+  fi
+fi
+
+# Retained lanes can contain plain-text prompts from the old reviewer launcher.
+# Invoke the command so its model selection applies; keep the skill in charge.
+case "$prompt" in
+  /review|/review\ *|/review$'\n'*) ;;
+  *) prompt="/review $prompt" ;;
+esac
+
 # Review submission/approval is evidence, not an OpenCode exit status.
-opencode "$@"
+opencode ${client_arguments[@]+"${client_arguments[@]}"} --prompt "$prompt"
 status=$?
 
 # Ctrl-C is a normal exit from the interactive review UI.

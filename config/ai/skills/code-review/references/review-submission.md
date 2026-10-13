@@ -1,7 +1,10 @@
 # GitHub Review Submission
 
 Use submission and mutation procedures only when the user explicitly asks to
-submit the review. The PR review response is the canonical submission artifact;
+submit the review. That request also authorizes checking earlier
+viewer-authored inline threads and resolving those clearly addressed by the
+current changes; no separate resolution request is needed. The PR review
+response is the canonical submission artifact;
 it contains the event, reviewed head SHA, complete top-level body, all inline
 comments, and any planned re-review thread actions. When the user asks to
 submit after seeing the artifact, send it unchanged without an additional

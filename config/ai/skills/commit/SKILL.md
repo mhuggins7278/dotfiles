@@ -1,95 +1,59 @@
 ---
 name: commit
-description: >
-  Commit or stage Git changes safely. Use only when the user explicitly asks to
-  commit, stage, or create a Git commit.
+description: Commit a reviewed staged diff, or stage selected changes without committing. Use for /commit or an explicit request to commit or stage Git changes.
 ---
 
-# Commit Skill
+# Commit the Reviewed Index
 
-Commit staged and unstaged changes safely.
+`/commit` or an explicit commit request authorizes a local commit, not a push,
+PR, or merge. Human approval of the exact staged diff is a separate prerequisite.
+For a staging-only request, stage the requested changes, show the diff, and stop.
 
-## When to Use
+## Inspect and preserve scope
 
-- User says "commit this", "commit the changes", "make a commit"
-- User asks you to save work to git
+Read applicable repository guidance, `git status`, staged and unstaged diffs,
+untracked files, and recent commit messages. For GLG repositories, follow
+`~/.dotfiles/config/opencode/references/glg-workflow.md` for tracking and branch
+rules; do not invent a second policy here.
 
-## GLG Production Tracking
+If changes are already staged, preserve that selection. Do not run `git add`
+again merely to commit: partially staged files may contain newer unreviewed
+edits. If no changes are staged, select only the requested changes, scan for
+secrets, stage them, and present them for review. Stop if scope is ambiguous or
+the index includes unrelated work; do not silently unstage another person's work.
+If the index is empty and nothing was requested for staging, report no commit.
 
-For repos under `~/github/glg/`, read
-`~/.dotfiles/config/opencode/references/glg-workflow.md` before committing and
-apply its branch and production tracking rules. Do not block an existing PR
-solely because its branch contains `/`; branch-format guidance applies to
-branches intended to publish GDS images or deployments. An issue is recommended
-for substantive production work but is not required for local exploratory
-commits. Never block a commit solely because no issue exists.
+## Check approval
 
-## Safety Rules
+Inspect the complete `git diff --cached --binary` and record the index tree with
+`git write-tree`. Proceed only when the user has approved that staged content.
+Approval from Plannotator or the prior implementation handoff counts if its
+scope and content match the current index. A commit request explicitly accepting
+the presented staged diff can serve as approval; a bare `/commit` without prior
+review cannot. Present unreviewed or changed staged content and wait.
 
-- NEVER update git config
-- NEVER run destructive git commands (force push, hard reset) unless explicitly asked
-- NEVER skip hooks (`--no-verify`) unless explicitly asked
-- NEVER commit files that may contain secrets (`.env`, credentials, tokens) — warn the user
-- Amend is allowed ONLY when ALL three conditions are met: (1) user explicitly requested it OR the commit succeeded but a pre-commit hook auto-modified files that need including, AND (2) HEAD commit was created by you in this conversation, AND (3) commit has NOT been pushed to remote
-- If a commit FAILED or was REJECTED by a hook, NEVER amend — fix the issue and create a NEW commit
-  - In repos under `~/github/glg/`, do not block a commit solely because no issue exists.
+Run focused documented checks and
+`~/.dotfiles/config/opencode/scripts/check-principles.sh`. Preserve the reviewed
+index; check failures or materially changed content return to review. Immediately
+before committing, verify `git write-tree` still matches the approved tree.
 
-## Workflow
+## Commit and verify
 
-### 1. Gather Context (run in parallel)
+Draft a concise message consistent with repository history, explaining why.
+Run `git commit -m "<message>"`, then inspect status and the resulting commit.
+Verify its tree matches the approved tree; report the revision and remaining
+changes. Do not use `git commit -a` or include unstaged files.
 
-```bash
-git status
-git diff --staged   # review what is already staged
-git diff            # review unstaged changes
-git log --oneline -5
-```
+## Hooks and amendments
 
-### 2. Check for Secrets Before Staging
+If a hook fails, fix the in-scope failure and present any changed staged diff
+again. Retry the requested commit after approval; do not amend an older commit.
+If a hook changes files after a successful commit, leave those changes for review
+instead of automatically staging or amending them. If the resulting commit's
+tree differs from the approved tree, disclose the mismatch and stop for review;
+do not automatically rewrite history.
 
-Scan `git status` output for sensitive files before running `git add`:
-
-- Flag any `.env`, `*.pem`, `*.key`, `*credentials*`, `*token*`, or similar files
-- Warn the user and do NOT stage those files unless they explicitly confirm it is safe
-
-### 3. Draft the Commit Message
-
-- Summarize the nature of the change: new feature, enhancement, bug fix, refactor, test, docs, chore
-- Use accurate verbs: "add" = wholly new, "update" = enhancement, "fix" = bug fix
-- Focus on the *why* over the *what*
-- Keep it concise: 1-2 sentences max
-
-### 4. Stage and Check
-
-Stage only the relevant files with `git add <relevant files>`, then run
-`~/.dotfiles/config/opencode/scripts/check-principles.sh` to enforce the
-automated repository rules. If the check fails, fix the errors before
-committing.
-
-### 5. Commit (run sequentially)
-
-If there is nothing to commit (clean working tree), report that to the user and stop.
-
-```bash
-git commit -m "<message>"
-git status
-```
-
-Run `git status` after the commit to verify success.
-
-### 6. If Pre-commit Hook Modifies Files
-
-If the hook **succeeds** but auto-modifies files (e.g., a formatter), amend is allowed provided the three conditions in Safety Rules are met:
-
-```bash
-git add <hook-modified files>
-git commit --amend --no-edit
-```
-
-If the hook **fails or rejects** the commit, fix the underlying issue and create a **new** commit — do NOT amend.
-
-## Common Pitfalls
-
-- Do not push unless the user explicitly asks
-- Do not use `git commit -a` blindly — review what's being staged
-- Do not use interactive flags (`-i`, `-p`) — they require TTY input
+Amend only when explicitly requested, the commit was created in this session,
+has not been pushed, and the amended content has been approved. Do not update
+Git config, skip hooks, or run destructive commands without explicit requests.
+Never commit credentials or files that may contain secrets.

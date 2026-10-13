@@ -195,7 +195,7 @@ formula:
   openexr:
   openjdk:
   openjpeg:
-  opencode:
+  anomalyco/tap/opencode-v2:
   openjph:
   openssl@3:
   opentofu:

@@ -66,9 +66,9 @@ gh project item-add 92 --owner glg --url "$(gh issue view <number> --repo "$REPO
 
 ## Pull Requests
 
-The `/pr` skill owns pull-request issue links and closing-keyword syntax. When
-a GLG workflow creates or updates a PR, invoke `/pr` and follow its `Issue
-Links That Close on Merge` section rather than duplicating those mechanics here.
+The `pr` skill owns pull-request issue links and closing-keyword syntax. When
+a GLG workflow creates or updates a PR, load `pr` and follow its `Issue links`
+section rather than duplicating those mechanics here.
 
 ## SQL Templates & DB Queries
 

@@ -20,6 +20,7 @@ if [ "$has_prompt" = false ]; then
   fi
 fi
 
+# Workflow selection lives in the prompt, not a harness-specific agent profile.
 opencode "$@"
 status=$?
 

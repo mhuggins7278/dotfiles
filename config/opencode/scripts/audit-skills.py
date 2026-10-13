@@ -2,6 +2,7 @@
 """Check the shared local skill inventory without third-party dependencies."""
 
 from pathlib import Path
+import json
 import re
 import sys
 
@@ -45,7 +46,7 @@ def frontmatter(path: Path) -> tuple[str | None, str | None]:
 
 
 def main() -> int:
-    skills = sorted(ROOT.glob("*/SKILL.md"))
+    skills = sorted(ROOT.rglob("SKILL.md"))
     errors: list[str] = []
     warnings: list[str] = []
     names: dict[str, Path] = {}
@@ -56,6 +57,8 @@ def main() -> int:
 
     for path in skills:
         folder = path.parent.name
+        if path.parent.parent != ROOT:
+            errors.append(f"{path}: nested skill entry would also be discovered")
         name, description = frontmatter(path)
         if name is None or description is None:
             errors.append(f"{path}: missing valid name or description")
@@ -93,6 +96,32 @@ def main() -> int:
         print(f"  {path.parent.name}: {lines} lines")
     for warning in warnings:
         print(f"warning: {warning}")
+
+    config_root = ROOT.parents[1]
+    policy = (config_root / "ai/global-policy.md").read_text(encoding="utf-8")
+    guidance = (config_root / "opencode/AGENTS.md").read_text(encoding="utf-8")
+    shared = policy.split("## Universal Contract", 1)[1].strip()
+    loaded = (
+        guidance.split("## Universal Contract", 1)[1].split("## OpenCode", 1)[0].strip()
+    )
+    if shared != loaded:
+        errors.append("OpenCode AGENTS.md shared section differs from global-policy.md")
+
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = value
+        return result
+
+    for name in ("opencode.json", "cli.json"):
+        path = config_root / "opencode" / name
+        try:
+            json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        except (ValueError, OSError) as error:
+            errors.append(f"{path}: {error}")
+
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     return 1 if errors else 0

@@ -27,9 +27,7 @@
       "extraFlags": [
         "run",
         "--model",
-        "github-copilot/claude-sonnet-4.6",
-        "--variant",
-        "thinking"
+        "github-copilot/claude-sonnet-4.6#thinking"
       ]
     },
     "opencode-opus": {
@@ -45,9 +43,7 @@
       "extraFlags": [
         "run",
         "--model",
-        "github-copilot/claude-opus-4.6",
-        "--variant",
-        "thinking"
+        "github-copilot/claude-opus-4.6#thinking"
       ]
     },
     "opencode-codex": {
@@ -63,9 +59,7 @@
       "extraFlags": [
         "run",
         "--model",
-        "github-copilot/gpt-5.2-codex",
-        "--variant",
-        "xhigh"
+        "github-copilot/gpt-5.2-codex#xhigh"
       ]
     }
   },

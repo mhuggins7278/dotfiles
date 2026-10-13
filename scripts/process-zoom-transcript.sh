@@ -34,11 +34,12 @@ fi
 for vtt in "${vtt_files[@]}"; do
   echo "[$(date)] Processing: $(basename "$vtt")" >> "$LOG"
 
-  opencode run \
-    --dir "$HOME/github/mhuggins7278/notes" \
-    "Process the attached Zoom meeting transcript. Infer the meeting title from the content. Create a meeting note following the Meeting Transcripts workflow, add a backlink in today's daily note, and route any action items to the correct sections." \
-    -f "$vtt" \
-    >> "$LOG" 2>&1
+  (
+    cd "$HOME/github/mhuggins7278/notes" &&
+      opencode run \
+        "Process the attached Zoom meeting transcript. Infer the meeting title from the content. Create a meeting note following the Meeting Transcripts workflow, add a backlink in today's daily note, and route any action items to the correct sections." \
+        -f "$vtt"
+  ) >> "$LOG" 2>&1
 
   if [[ $? -eq 0 ]]; then
     mv "$vtt" "$PROCESSED_DIR/"

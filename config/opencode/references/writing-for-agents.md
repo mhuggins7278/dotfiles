@@ -50,13 +50,16 @@ into a checklist merely to make the process deterministic.
 ## OpenCode Mechanics
 
 - Skills are model-visible when discovered and require a useful `description`.
-  OpenCode does not support `disable-model-invocation`.
+  V2 supports `disable-model-invocation: true` for user-invoked skills; do not
+  use it for skills that should be selected automatically.
 - Use explicit commands for user-invoked workflows, especially when they
   publish, commit, push, or create multiple artifacts.
-- Use `permission` to enforce tool boundaries; deprecated `tools` entries are
-  additive and are not allowlists.
+- Use ordered `permissions` rules to enforce V2 tool boundaries. The last
+  matching rule wins; `shell` and `subagent` replace V1 `bash` and `task`.
 - Keep agent files authoritative and concise rather than duplicating a second
   canonical playbook.
+- Put persistent V2 instructions in `AGENTS.md`. The V2 `instructions` config
+  field is accepted but currently does not load its entries.
 
 ## Local QA Before Publishing A Skill
 
@@ -74,7 +77,7 @@ Before adding or materially changing a skill, check:
 - Every local markdown link resolves, the folder and frontmatter names match,
   and the skill inventory audit passes.
 
-OpenCode does not support a portable `disable-model-invocation` frontmatter
-switch. Preserve natural-language routing for useful skills; use commands for
-explicit orchestration, publication, and multi-artifact workflows rather than
-pretending a skill is user-only.
+`disable-model-invocation: true` hides a skill from OpenCode V2's model-visible
+list but still allows explicit loading by ID. It is a discovery preference,
+not an authorization boundary. Use commands for user-invoked actions and keep
+their procedure in the corresponding skill.

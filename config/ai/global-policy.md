@@ -1,6 +1,6 @@
 # Shared AI Policy
 
-This policy is loaded for OpenCode sessions. More specific repository
+This shared policy applies across AI sessions. More specific repository
 instructions and direct user instructions take precedence.
 
 ## Universal Contract
@@ -19,18 +19,24 @@ instructions and direct user instructions take precedence.
 - A direct request authorizes only the explicitly requested external mutation;
   it does not authorize adjacent commits, pushes, merges, releases, or
   deployments.
+- Implementation ends at human review of staged, uncommitted changes. Review
+  approval accepts that diff; `/commit` or an explicit commit request authorizes
+  committing it. The `commit` skill owns the exact-diff approval check, and `pr`
+  owns publication. Tool permission approval is not diff approval.
 
 ## Context Routing
 
+- For Node.js version management, use `fnm`; this environment uses `fnm`, not
+  `nvm`.
 - Put durable repository rules in `AGENTS.md`, repeatable workflows in skills,
   decisions in ADRs or `CONTEXT.md`, and note state in the notes workflow.
 - Use the smallest applicable workflow. Do not read every project document,
   run every available check, or delegate merely to follow a ritual.
 - Do not assign GitHub issues to the user unless explicitly asked.
 - Use Workmux (`workmux`) for worktree, tmux, and agent-process isolation. Use
-  native OpenCode `Task` delegation for logical or read-only work that does not
-  need a separate branch. Do not use Worktrunk (`wt`) for new agent workflows
-  and do not call `git worktree` directly.
+  available native subagents for explicitly requested delegation that does not
+  need a separate branch; otherwise work in the main session. Do not use
+  Worktrunk (`wt`) for new agent workflows or call `git worktree` directly.
 - When a task uses `~/.dotfiles`, edit the repository source rather than a
   symlink destination. The `dotfiles` skill owns the detailed mapping.
 - For any task involving source code in a GLG-owned repository, including an
@@ -45,5 +51,7 @@ The detailed execution loop is in
 `~/.dotfiles/config/ai/playbooks/workflow.md`; load it when the task benefits
 from that guidance rather than treating it as a mandatory sequence.
 
-For spec/epic implementation use `/workon`; the orchestrator agent owns that
-flow. Workmux status tracks activity, not verified completion.
+For issue/spec/epic implementation use the shared `workon` skill in the main
+session; `/workon` is an OpenCode shortcut. Use `code-review` for reviews without
+requiring a named agent. Use `workmux` for lifecycle and explicitly requested
+parallel lanes; its status tracks activity, not verified completion.

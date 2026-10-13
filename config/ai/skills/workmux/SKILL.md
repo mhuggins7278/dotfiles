@@ -1,255 +1,48 @@
 ---
 name: workmux
-description: Explain Workmux command syntax and behavior. Use for questions
-  about Workmux commands or worktree lifecycle; use `worktree` or `coordinator`
-  for task dispatch and multi-agent coordination.
+description: Manage Workmux worktrees and explicitly requested parallel agent lanes. Use for lifecycle or CLI questions, dispatch, and ongoing multi-lane coordination; ordinary implementation stays in workon.
 ---
 
-# workmux
+# Workmux: Isolation and Optional Parallel Work
 
-workmux manages git worktrees paired with tmux windows for parallel
-development. Each worktree is an isolated workspace with its own branch,
-terminal state, and AI agent.
+Use Workmux for branch, filesystem, tmux, and agent-process isolation. It is not
+a required phase of implementation. Consult local `workmux --help` and the
+subcommand's `--help` instead of maintaining a second CLI manual here.
 
-This repository is the source of truth for the OpenCode Workmux skills and
-status plugin. Do not run `workmux setup --skills`, which installs upstream
-skill copies and conflicts with these workflow-specific files. Use `worktree`
-for initial task dispatch and `coordinator` when a multi-agent run needs
-monitoring or follow-up.
+## Choose the requested operation
 
-## Key Concepts
+- **Lifecycle or syntax:** inspect local help and current config/state.
+- **Dispatch and stop:** load [dispatch](references/dispatch.md), launch the
+  requested tasks, and report lanes and branches.
+- **Dispatch and monitor:** also load [coordination](references/coordination.md)
+  and track each lane through a verified review handoff.
+- **Ordinary implementation:** use [workon](../workon/SKILL.md).
 
-- **Handle**: the worktree directory name, derived from the branch name
-  (slugified). Used to identify worktrees in all commands
-- **Worktree directory**: defaults to `<project>__worktrees/<handle>` as a
-  sibling of the project root
-- **Window prefix**: tmux windows are named `wm-<handle>` by default
-  (configurable via `window_prefix`)
-- **Agent status**: agents report status via hooks: working, waiting (needs
-  input), done (idle). These signal process activity, not verified completion
+The `worktree` and `coordinator` skills are compatibility entry points to these
+references, not separate implementations of the workflow.
 
-## Commands
+## Operating boundaries
 
-### Create a worktree
+Run lifecycle commands from the target repository. Reuse supplied lanes. A
+handle identifies a worktree; cross-project agent commands can use
+`project:handle` to disambiguate. Status values `working`, `waiting`, and `done`
+describe process activity, not accepted or verified work.
 
-```bash
-workmux add <branch-name>
-```
+For filesystem isolation without an agent, use
+`workmux add <branch> --headless --json`; it provisions but does not launch an
+agent. Worktrees persist until removed. `workmux close` closes the UI but keeps
+the branch and worktree. Check current help before destructive lifecycle actions.
 
-Creates a git worktree, runs file operations and hooks, creates a tmux
-window with configured pane layout, and switches to it.
+Finishing PR work uses staged human review, [commit](../commit/SKILL.md), then
+[pr](../pr/SKILL.md). Do not use a local Workmux merge for PR delivery. Clean up
+only after the remote merge is verified and removal is authorized; check for
+uncommitted work before removal. Explicit local merges use [merge](../merge/SKILL.md).
 
-Key flags:
-- `--pr <number|url>`: checkout a GitHub pull request by number or full URL into
-  a new worktree. The local branch defaults to the PR head branch name. Pass
-  `<branch-name>` to override it, for example
-  `workmux add --pr https://github.com/owner/repo/pull/123 custom-name`. Requires
-  authenticated `gh`.
-- `-b, --background`: create without switching to it
-- `-p <text>`: inline prompt for AI agent panes
-- `-P <file>`: prompt from file
-- `-e, --prompt-editor`: write prompt in $EDITOR
-- `-A, --auto-name`: generate branch name from prompt via LLM
-- `-a <agent>`: override the agent (can specify multiple for multi-worktree)
-- `-w, --with-changes`: move uncommitted changes to the new worktree
-- `--base <branch>`: branch from a specific base
-- `--name <name>`: override the worktree handle
-- `--target-name <name>`: override the workmux-managed tmux window or session name
-- `--parent-session <session>`: put a window-mode target in this tmux session,
-  creating the parent session when it does not exist
-- `-o, --open-if-exists`: open existing worktree if it exists (idempotent)
-- `-W, --wait`: block until the tmux window is closed
-- `-n, --count <N>`: create N worktree instances
-- `--foreach <matrix>`: create worktrees from variable matrix
-- `--no-hooks, --no-file-ops, --no-pane-cmds`: skip setup steps
+## Configuration ownership
 
-### Create without a multiplexer
-
-```bash
-workmux add <branch-name> --headless --json
-```
-
-Runs file operations and post-create hooks without creating a window or
-starting an agent. No running multiplexer is required. `--json` requires
-`--headless` and returns one JSON receipt with the handle, worktree path,
-and effective working directory; hook output goes to stderr.
-
-Use an explicit local branch name. Supports `--base`, `--name`, `--no-hooks`,
-and `--no-file-ops`, but not PR checkout, prompts, `--background`, or other
-mux/agent options. Worktrees persist until removed: clean up with
-`workmux remove <handle>` or attach a window later with `workmux open <handle>`.
-
-### List worktrees
-
-```bash
-workmux list          # all worktrees
-workmux list --pr     # with GitHub PR status
-workmux list <name>   # filter by handle or branch
-```
-
-Shows branch, agent status, tmux window status, and unmerged commits.
-
-### Merge a branch
-
-```bash
-workmux merge                 # merge current branch into main
-workmux merge <branch>        # merge specific branch
-workmux merge --rebase        # rebase before merging (linear history)
-workmux merge --squash        # squash all commits into one
-workmux merge --into <branch> # merge into a different target branch
-workmux merge --keep          # merge but keep worktree/window/branch
-workmux merge --notification  # show system notification on success
-```
-
-This Workmux command merges the branch, deletes the tmux window, removes the worktree, and
-deletes the local branch. This is for explicitly requested local merges only.
-For pull-request work, use `/pr` and remove the worktree after the remote PR
-has merged with `workmux rm --gone`.
-
-### Remove worktrees
-
-```bash
-workmux remove                # current worktree
-workmux remove <name>...      # specific worktrees
-workmux rm --gone             # worktrees whose remote branch was deleted
-workmux rm --all              # all worktrees
-workmux rm -f <name>          # force, skip confirmation
-workmux rm --keep-branch      # keep the branch, remove worktree + window
-```
-
-### Open / close windows
-
-```bash
-workmux open <name>           # open or switch to tmux window
-workmux open --new            # force a new window (creates suffix -2, -3)
-workmux open <name> -p "..."  # open with a prompt for agent panes
-workmux close <name>          # close tmux window, keep worktree
-```
-
-### Interact with other agents
-
-These commands target agents by their worktree handle. If the handle is
-not found in the current repo, workmux searches all active agents globally.
-Use `project:handle` syntax to disambiguate when names collide.
-
-```bash
-# Check agent statuses
-workmux status                          # all agents
-workmux status auth api-tests           # specific agents
-
-# Wait for agents
-workmux wait agent-a agent-b            # block until done
-workmux wait agent-a --timeout 3600     # with timeout (seconds)
-workmux wait agent-a agent-b --any      # wait for first to finish
-workmux wait agent-a --status working   # wait for specific status
-
-# Read agent terminal output
-workmux capture agent-a                 # last 200 lines (default)
-workmux capture agent-a -n 50           # last 50 lines
-
-# Send instructions to an agent
-workmux send agent-a "fix the tests"    # short message
-workmux send agent-a "/pr"              # request the PR handoff
-workmux send agent-a -f followup.md     # from file
-workmux send myproject:docs "update the API section"  # cross-project
-
-# Run shell commands in an agent's worktree
-workmux run agent-a -- pytest tests/    # wait and stream output
-workmux run agent-a -b -- npm run build # run in background
-```
-
-### Other commands
-
-```bash
-workmux path <name>           # print worktree filesystem path
-workmux dashboard             # TUI dashboard of all active agents
-workmux config edit           # open global config in $EDITOR
-workmux config reference      # print default config with all options documented
-workmux init                  # generate .workmux.yaml in current project
-```
-
-## Configuration
-
-Two levels: global (`~/.config/workmux/config.yaml`) and project
-(`.workmux.yaml`). Project overrides global.
-
-### Key options
-
-```yaml
-agent: opencode                  # default agent for <agent> placeholder
-merge_strategy: rebase           # merge, rebase, or squash
-mode: session                    # window or session
-
-panes:
-  - command: <agent>             # <agent> resolves to configured agent
-    focus: true
-  - split: horizontal            # second pane with shell
-
-files:
-  copy:
-    - .env                       # copy from main worktree
-  symlink:
-    - node_modules               # symlink from main worktree
-
-post_create:
-  - '<global>'                   # include global hooks
-  - npm install                  # project-specific setup
-
-base_branch: develop             # default base for new worktrees
-window_prefix: wm-               # tmux window name prefix
-```
-
-Use `'<global>'` in project config arrays to include global values.
-
-For the full configuration reference with all options documented, run
-`workmux config reference`.
-
-### Agent detection
-
-Built-in agents (`claude`, `gemini`, `codex`, `opencode`, `kiro-cli`,
-`vibe`) are auto-detected in pane commands and receive prompt injection
-automatically. The `<agent>` placeholder resolves to the configured agent.
-
-## Common Workflows
-
-### Finishing work: PR-based
-
-1. Commit changes
-2. `git push -u origin HEAD`
-3. Use `/pr` to write, create, or update the PR when explicitly requested
-4. After PR is merged remotely, clean up with `workmux rm --gone`
-
-### Delegating tasks
-
-Use `/worktree` to spin off tasks into parallel worktree agents. The
-agent writes a prompt file and runs `workmux add -b -P <file>`.
-
-For full lifecycle orchestration (spawn, monitor, and review), use
-`/coordinator`.
-
-### Cross-project worktree creation
-
-`workmux add` creates a worktree in the current working repository. Set the
-command's working directory to the target project and pass `--parent-session`
-to place the managed window directly in a specific tmux session. The working
-directory and tmux session are independent. Background and agent tool
-invocations can omit `$TMUX_PANE`, so coordinated dispatch should always pass
-`--parent-session` when placement matters. Workmux creates the parent session
-when it does not exist, so do not bootstrap it with `tmux new-window` or
-`tmux new-session`.
-
-```bash
-# Run with the command working directory set to <project-path>
-workmux add <branch> -b -P <prompt-file> --parent-session <session>
-```
-
-Use `--target-name <name>` only when the managed tmux target needs a name that
-differs from the worktree-derived default. Run `workmux` commands from the
-target repository so it creates the worktree from the correct Git repository
-and base branch.
-
-## Related Skills
-
-- **`/pr`**: create or update a pull request when explicitly requested
-- **`/worktree`**: delegate tasks to parallel worktree agents
-- **`/coordinator`**: orchestrate multiple agents (spawn, monitor, and review)
+Repository sources own the global config, launchers, and status plugin under
+`config/workmux` and `config/opencode`. Project `.workmux.yaml` can override
+global config; inspect both and use `workmux config reference` when needed.
+Do not run `workmux setup --skills`: upstream copies conflict with shared
+workflow skills. OpenCode commands choose the workflow and model; Workmux launch
+profiles only start the client.

@@ -1,0 +1,191 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "small_model": "openai/gpt-6-luna-fast",
+  "plugins": ["opencode-parser@2.0.1", "@plannotator/opencode@0.28.8"],
+  "agents": {
+    "plan": {
+      "model": "openai/gpt-6.1-sol#high",
+      "system": "You are in plan mode. Inspect the codebase and produce a concise, actionable plan. Do not edit project files or mutate GitHub. Ask only when a decision materially changes behavior, architecture, safety, privacy, or cost; otherwise state reasonable assumptions and proceed. Use `~/.dotfiles/config/ai/playbooks/workflow.md` as proportional guidance, not a mandatory phase sequence. You may write session notes under ~/github/mhuggins7278/notes/** when requested, including via /done.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "edit", "resource": "~/github/mhuggins7278/notes", "effect": "allow" },
+        { "action": "edit", "resource": "~/github/mhuggins7278/notes/**", "effect": "allow" },
+        { "action": "shell", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "gh repo view*", "effect": "allow" },
+        { "action": "shell", "resource": "gh search*", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue list*", "effect": "allow" },
+        { "action": "shell", "resource": "gh issue view*", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr list*", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr view*", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr diff*", "effect": "allow" },
+        { "action": "shell", "resource": "gh auth status*", "effect": "allow" },
+        { "action": "shell", "resource": "git diff*", "effect": "allow" },
+        { "action": "shell", "resource": "git log*", "effect": "allow" },
+        { "action": "shell", "resource": "git shortlog*", "effect": "allow" },
+        { "action": "shell", "resource": "git show*", "effect": "allow" },
+        { "action": "shell", "resource": "git status*", "effect": "allow" },
+        { "action": "shell", "resource": "git remote -v*", "effect": "allow" },
+        { "action": "shell", "resource": "git branch --show-current*", "effect": "allow" },
+        { "action": "shell", "resource": "git tag --list*", "effect": "allow" },
+        { "action": "shell", "resource": "git tag --contains*", "effect": "allow" },
+        { "action": "shell", "resource": "git show-ref*", "effect": "allow" },
+        { "action": "shell", "resource": "git ls-remote*", "effect": "allow" },
+        { "action": "shell", "resource": "git rev-parse*", "effect": "allow" },
+        { "action": "shell", "resource": "git blame*", "effect": "allow" },
+        { "action": "shell", "resource": "gh release view*", "effect": "allow" },
+        { "action": "shell", "resource": "observe-glg *", "effect": "allow" },
+        { "action": "shell", "resource": "jq *", "effect": "allow" },
+        { "action": "shell", "resource": "wc *", "effect": "allow" },
+        { "action": "shell", "resource": "tr *", "effect": "allow" },
+        { "action": "shell", "resource": "sort *", "effect": "allow" },
+        { "action": "shell", "resource": "uniq *", "effect": "allow" },
+        { "action": "shell", "resource": "head *", "effect": "allow" },
+        { "action": "shell", "resource": "basename *", "effect": "allow" },
+        { "action": "shell", "resource": "echo *", "effect": "allow" },
+        { "action": "shell", "resource": "workmux add*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux open*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux close*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux status*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux list*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux path*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux capture*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux send*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux wait*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux sidebar*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux last-*", "effect": "allow" },
+        { "action": "shell", "resource": "workmux merge*", "effect": "ask" },
+        { "action": "shell", "resource": "workmux rebase*", "effect": "ask" },
+        { "action": "shell", "resource": "workmux remove*", "effect": "ask" },
+        { "action": "shell", "resource": "workmux rm*", "effect": "ask" },
+        { "action": "shell", "resource": "workmux run*", "effect": "ask" },
+        { "action": "shell", "resource": "workmux resurrect*", "effect": "ask" }
+      ]
+    },
+    "build": {
+      "model": "openai/gpt-6-luna-fast#high"
+    },
+    "general": {
+      "model": "openai/gpt-6-luna-fast#medium"
+    },
+    "explore": {
+      "model": "openai/gpt-6-luna-fast#medium"
+    }
+  },
+  "provider": {
+    "github-copilot": {
+      "models": {
+        "gemini-3.1-pro-preview": {
+          "variants": {
+            "high": {
+              "reasoningEffort": "high"
+            }
+          }
+        }
+      }
+    }
+  },
+  "permissions": [
+    { "action": "edit", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "~/.agents/skills/**", "effect": "deny" },
+    { "action": "edit", "resource": "~/.dotfiles/config/ai/skills/**", "effect": "ask" },
+    { "action": "edit", "resource": "~/.config/opencode/**", "effect": "deny" },
+    { "action": "edit", "resource": "~/.dotfiles/config/opencode/**", "effect": "ask" },
+    { "action": "edit", "resource": "~/github/mhuggins7278/notes", "effect": "allow" },
+    { "action": "edit", "resource": "~/github/mhuggins7278/notes/**", "effect": "allow" },
+    { "action": "read", "resource": "~/.agents/skills/**", "effect": "allow" },
+    { "action": "read", "resource": "~/.dotfiles/config/ai/skills/**", "effect": "allow" },
+    { "action": "read", "resource": "~/.config/opencode/**", "effect": "allow" },
+    { "action": "read", "resource": "~/.dotfiles/config/opencode/**", "effect": "allow" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "git commit*", "effect": "ask" },
+    { "action": "shell", "resource": "git push*", "effect": "ask" },
+    { "action": "shell", "resource": "git reset*", "effect": "ask" },
+    { "action": "shell", "resource": "git clean*", "effect": "ask" },
+    { "action": "shell", "resource": "git checkout --*", "effect": "ask" },
+    { "action": "shell", "resource": "git restore*", "effect": "ask" },
+    { "action": "shell", "resource": "git branch -D*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux merge*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux rebase*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux remove*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux rm*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux run*", "effect": "ask" },
+    { "action": "shell", "resource": "workmux resurrect*", "effect": "ask" },
+    { "action": "shell", "resource": "gh api*", "effect": "ask" },
+    { "action": "shell", "resource": "gh api graphql*", "effect": "allow" },
+    { "action": "shell", "resource": "gh issue create*", "effect": "allow" },
+    { "action": "shell", "resource": "gh issue edit*", "effect": "allow" },
+    { "action": "shell", "resource": "gh issue close*", "effect": "ask" },
+    { "action": "shell", "resource": "gh issue reopen*", "effect": "ask" },
+    { "action": "shell", "resource": "gh issue comment*", "effect": "allow" },
+    { "action": "shell", "resource": "gh pr create*", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr edit*", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr merge*", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr close*", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr reopen*", "effect": "ask" },
+    { "action": "shell", "resource": "gh pr review*", "effect": "ask" },
+    { "action": "shell", "resource": "gh release create*", "effect": "ask" },
+    { "action": "shell", "resource": "gh release edit*", "effect": "ask" },
+    { "action": "shell", "resource": "gh release delete*", "effect": "ask" },
+    { "action": "shell", "resource": "gh release upload*", "effect": "ask" },
+    { "action": "shell", "resource": "gh project item-add*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.agents/skills/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.dotfiles/config/ai/skills/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.config/opencode/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.dotfiles/config/opencode/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/glg/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/glg/epiquery-templates/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/mhuggins7278/notes", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/mhuggins7278/notes/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/github/quickvet-dash/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.dotfiles/config/ai/playbooks/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.config/opencode/references/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.dotfiles/config/opencode/references/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.dotfiles/config/opencode/scripts/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/zoom-transcripts/**", "effect": "allow" },
+    { "action": "external_directory", "resource": "/tmp/**", "effect": "allow" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "figma*", "resource": "*", "effect": "deny" },
+    { "action": "whoIs_*", "resource": "*", "effect": "deny" },
+    { "action": "context7_*", "resource": "*", "effect": "deny" },
+    { "action": "gds*", "resource": "*", "effect": "deny" },
+    { "action": "playwright-extension_*", "resource": "*", "effect": "deny" }
+  ],
+  "formatter": true,
+  "mcp": {
+    "servers": {
+      "whoIs": {
+        "type": "local",
+        "command": ["npx", "-y", "@glg/mcp-whois"]
+      },
+      "gds": {
+        "type": "remote",
+        "url": "https://mcp.glgresearch.com/gds/mcp"
+      },
+      "know": {
+        "type": "remote",
+        "url": "https://mcp.glgresearch.com/know/mcp"
+      },
+      "figma": {
+        "type": "remote",
+        "url": "http://127.0.0.1:3845/mcp"
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false,
+        "headers": {
+          "CONTEXT7_API_KEY": "{env:CONTEXT7_API_KEY}"
+        }
+      },
+      "playwright-extension": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest", "--extension"]
+      },
+      "snowflake": {
+        "type": "remote",
+        "url": "https://cgitoda-kma51753.snowflakecomputing.com/api/v2/databases/CLAUDE_MCP_DB/schemas/MCP/mcp-servers/CLAUDE_SERVER"
+      }
+    }
+  }
+}

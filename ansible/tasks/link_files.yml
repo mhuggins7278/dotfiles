@@ -130,10 +130,13 @@
     - codex
     - skills
 
-- name: Ensure the shared agent skills directory exists
+- name: Ensure shared skill discovery directories exist
   file:
-    path: "{{ '~/.agents/skills' | expanduser }}"
+    path: "{{ item | expanduser }}"
     state: directory
+  loop:
+    - "~/.agents/skills"
+    - "~/.claude/skills"
   tags:
     - links
     - codex
@@ -186,4 +189,16 @@
   tags:
     - links
     - codex
+    - skills
+
+- name: Link shared skills for Claude without replacing installed directories
+  file:
+    src: "{{ item.path | dirname }}"
+    dest: >-
+      {{ ('~/.claude/skills/' ~ (item.path | dirname | basename)) | expanduser }}
+    state: link
+    force: false
+  loop: "{{ shared_agent_skills.files }}"
+  tags:
+    - links
     - skills

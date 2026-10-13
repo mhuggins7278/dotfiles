@@ -9,6 +9,15 @@ Use this workflow for the change identified by the user or by `/review`. If no
 target is supplied, review staged and unstaged work separately. Keep the review
 local unless the user explicitly asks to submit it in the current session.
 
+Run the review in the main session using the current harness's tools. No named
+review agent, model override, or subagent registration is required. Do not edit
+the reviewed repository or alter Git state, including staging, switching
+branches, or committing. Run only checks that can preserve that state; report
+checks requiring changes as unverified. Notes capture is separate and requires
+an explicit request. These are workflow constraints, not a permission sandbox.
+Use a separate reviewer only when requested and available; do not describe a
+main-session self-review as independent.
+
 ## Review process
 
 1. Establish a fixed comparison point from the supplied commit, branch, tag, or
@@ -60,12 +69,17 @@ local unless the user explicitly asks to submit it in the current session.
    preferences into findings. A complete review means every relevant area was
    checked, not that every area must have a finding.
 
-For a re-review, include relevant prior-thread dispositions and any exact
-planned replies or resolutions in the PR review response; do not duplicate
-feedback already present. Keep addressed threads quiet unless a concise
-confirmation or additional guidance is useful; reply to still-open threads with
-the required follow-up and leave them unresolved. Do not resolve uncertain
-threads or threads whose root comment was not authored by the viewer.
+For every PR review submission, check for unresolved inline review threads from
+the authenticated viewer, including threads from earlier review rounds. When
+new commits are available, read each complete eligible thread and classify its
+concern as addressed, still open, or uncertain/not verifiable. Include relevant
+prior-thread dispositions and any exact planned replies or resolutions in the
+PR review response; do not duplicate feedback already present. Keep addressed
+threads quiet unless a concise confirmation or additional guidance is useful;
+resolve addressed threads as part of submitting the review without requiring a
+separate user request. Reply to still-open threads with the required follow-up
+and leave them unresolved. Do not resolve uncertain threads or threads whose
+root comment was not authored by the viewer.
 
 ## Findings and output
 
@@ -113,11 +127,12 @@ SUGGESTION_COUNT: <n>
 
 ## Submission boundary
 
-The normal review is local and read-only. A request to submit authorizes only
-the GitHub review submission, not file edits, Git changes, merging, releasing,
-or deploying. For an explicitly requested PR re-review submission, it also
-authorizes resolving addressed, unresolved threads owned by the viewer from
-that re-review. Follow the procedure in
+The normal review is local and read-only. A request to submit authorizes the
+GitHub review submission and, when earlier viewer-authored inline threads exist,
+resolving the unresolved threads determined to be addressed by the current
+changes. This is part of submitting the review and does not require a separate
+request. It does not authorize file edits, Git changes, merging, releasing, or
+deploying. Follow the procedure in
 [GitHub review submission](references/review-submission.md) before composing
 any submission payload or mutating review threads.
 

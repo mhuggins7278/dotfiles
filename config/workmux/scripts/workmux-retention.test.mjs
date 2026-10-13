@@ -17,9 +17,10 @@ for (const script of ["issue-agent", "pr-reviewer"]) {
       fs.writeFileSync(path.join(root, "workmux"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$FIXTURE_ROOT/workmux-args"\n', { mode: 0o755 })
       const shell = path.join(root, "fixture-shell")
       fs.writeFileSync(shell, '#!/bin/sh\ntouch "$FIXTURE_ROOT/session-retained"\n', { mode: 0o755 })
-      const result = spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url)), "--agent", "fixture-agent", "--prompt", "one prompt"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, SHELL: shell, FIXTURE_ROOT: root } })
+      const result = spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url)), "--prompt", "one prompt"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, SHELL: shell, FIXTURE_ROOT: root } })
       assert.equal(result.status, status)
-      assert.equal(fs.readFileSync(path.join(root, "agent-args"), "utf8"), "--agent\nfixture-agent\n--prompt\none prompt\n")
+      const prompt = script === "pr-reviewer" ? "/review one prompt" : "one prompt"
+      assert.equal(fs.readFileSync(path.join(root, "agent-args"), "utf8"), `--prompt\n${prompt}\n`)
       const workmuxArgs = path.join(root, "workmux-args")
       if (status === 0 || status === 130) {
         assert.equal(fs.readFileSync(workmuxArgs, "utf8"), "close\n")
@@ -39,7 +40,7 @@ for (const script of ["issue-agent", "pr-reviewer"]) {
     fs.writeFileSync(path.join(root, "workmux"), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
     const shell = path.join(root, "fixture-shell")
     fs.writeFileSync(shell, '#!/bin/sh\ntouch "$FIXTURE_ROOT/extra-shell"\n', { mode: 0o755 })
-    const result = spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url))], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, SHELL: shell, FIXTURE_ROOT: root } })
+    const result = spawnSync("bash", [fileURLToPath(new URL(script, import.meta.url)), "--prompt", "one prompt"], { cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, SHELL: shell, FIXTURE_ROOT: root } })
     assert.equal(result.status, 1)
     assert.match(result.stderr, /session cleanup failed/)
     assert.equal(fs.existsSync(path.join(root, "extra-shell")), false)
@@ -55,12 +56,12 @@ for (const injected of [false, true]) {
     fs.writeFileSync(path.join(root, "git"), '#!/bin/sh\nprintf "issue-123\\n"\n', { mode: 0o755 })
     fs.writeFileSync(path.join(root, "opencode"), '#!/bin/sh\nprintf "%s\\n" "$@" > "$FIXTURE_ROOT/agent-args"\n', { mode: 0o755 })
     fs.writeFileSync(path.join(root, "workmux"), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-    const args = ["--agent", "orchestrator"]
+    const args = []
     if (injected) args.push("--prompt", "/workon fixture/repo#123")
     const result = spawnSync("bash", [fileURLToPath(new URL("issue-agent", import.meta.url)), ...args], {
       cwd: root, encoding: "utf8", env: { ...process.env, PATH: `${root}:${process.env.PATH}`, FIXTURE_ROOT: root },
     })
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(fs.readFileSync(path.join(root, "agent-args"), "utf8"), "--agent\norchestrator\n--prompt\n/workon fixture/repo#123\n")
+    assert.equal(fs.readFileSync(path.join(root, "agent-args"), "utf8"), "--prompt\n/workon fixture/repo#123\n")
   })
 }

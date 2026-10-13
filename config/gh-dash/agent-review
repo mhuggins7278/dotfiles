@@ -112,12 +112,7 @@ if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$REVIEW_BRANCH"; th
   fi
 fi
 
-PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-review.XXXXXX")
-trap 'rm -f "$PROMPT_FILE"' EXIT
-printf '%s\n' \
-  "Review PR #${PR_NUM} in ${REPO_NAME} from ${BRANCH} against ${TARGET_REMOTE}/${BASE_BRANCH}." \
-  "Keep the review read-only and report concrete findings with file and line evidence." \
-  > "$PROMPT_FILE"
+REVIEW_PROMPT="/review ${PR_URL}"
 
 git -C "$REPO_PATH" config "branch.$REVIEW_BRANCH.opencode-review" true
 
@@ -127,13 +122,13 @@ if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$REVIEW_BRANCH"; th
     --mode session \
     --agent pr-reviewer \
     --open-if-exists \
-    --prompt-file "$PROMPT_FILE")
+    --prompt "$REVIEW_PROMPT")
 else
   (cd "$REPO_PATH" && workmux add --pr "$PR_URL" "$REVIEW_BRANCH" \
     --no-hooks \
     --mode session \
     --agent pr-reviewer \
-    --prompt-file "$PROMPT_FILE")
+    --prompt "$REVIEW_PROMPT")
 fi
 
 REVIEW_PATH=$(cd "$REPO_PATH" && workmux path "$REVIEW_BRANCH")

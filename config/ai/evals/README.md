@@ -5,8 +5,8 @@ always-loaded OpenCode context and routing behavior.
 
 ## Baseline Procedure
 
-Before changing a context layer, run every scenario with the same repository
-state and non-destructive permissions. Record:
+For a behavior evaluation, select scenarios affected by the change and run them
+against the same repository state with non-destructive permissions. Record:
 
 - whether every expectation passes;
 - selected skill, agent, and tool family where observable;
@@ -22,15 +22,19 @@ Run these before recording an A/B result:
 
 ```sh
 python3 config/opencode/scripts/audit-skills.py
-python3 -m json.tool config/opencode/config.json >/dev/null
+python3 config/opencode/scripts/test-check-principles.py
+node --test config/gh-dash/agent-fix.test.mjs config/gh-dash/agent-review.test.mjs \
+  config/workmux/scripts/pr-reviewer.test.mjs \
+  config/workmux/scripts/workmux-retention.test.mjs
 ansible-playbook --syntax-check --list-tasks ansible/dotfiles.yml
-ansible-playbook --check --diff ansible/dotfiles.yml --tags links
+ansible-playbook --check --diff ansible/dotfiles.yml --tags skills
 ```
 
 The skill audit validates skill names, frontmatter, duplicate names, and local
-markdown references. It reports directories without `SKILL.md` as warnings so
-workspace fixtures and ignored external shadows remain visible without being
-mistaken for runtime skills.
+markdown references, policy alignment, and duplicate JSON keys. Nested skill
+entry files are errors because runtime discovery is recursive. Static checks
+and launcher tests do not substitute for model-behavior evaluation. Reusable
+review fixtures live under `fixtures/code-review/`, outside skill discovery.
 
 Measure the current static context surface with:
 
@@ -38,7 +42,7 @@ Measure the current static context surface with:
 wc -c -l -w \
   config/opencode/AGENTS.md \
   AGENTS.md \
-  config/opencode/agent/*.md \
+  config/opencode/agents/*.md \
   config/ai/global-policy.md \
   config/ai/playbooks/workflow.md
 ```
@@ -46,5 +50,6 @@ wc -c -l -w \
 ## Runtime Scope
 
 Static checks do not infer live MCP availability or effective permission order.
-Use `opencode debug config`, `opencode debug agent <name>`, and focused runtime
-smoke tests to verify tool namespaces and mutation boundaries.
+Use the V2 API (`opencode api`) and focused runtime smoke tests to verify the
+resolved skills, agents, commands, and mutation boundaries. Inspect current help
+and API documentation rather than relying on V1 debug commands.
