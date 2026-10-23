@@ -219,6 +219,16 @@ test("separates curl response bodies from HTTP status", () => {
   assert.throws(() => parseCurlResponse("missing status"), /HTTP status/)
 })
 
+test("preserves an authentication redirect instead of a followed login-page status", () => {
+  const redirectUrl = "https://session.dev.glgresearch.com/bounce/bounceme?url=fixture"
+  assert.deepEqual(parseCurlResponse(`Redirecting\n307\ntext/plain\nredirect:${redirectUrl}`), {
+    body: "Redirecting",
+    status: 307,
+    contentType: "text/plain",
+    redirectUrl,
+  })
+})
+
 test("treats Epiquery's empty JSON response as a successful zero-row result", () => {
   assert.deepEqual(
     parseEpiqueryBody({
@@ -549,7 +559,16 @@ if (args[0] === "inspect") {
   fs.rmSync(temporary, { recursive: true, force: true })
 })
 
-test("ensure finalizes an already-mounted checkout without rerunning glgroup", () => {
+for (const scenario of [
+  { name: "matching public route", publicStatus: 200 },
+  { name: "public sign-in required", publicStatus: 307 },
+  { name: "expired explicit public credentials", publicStatus: 307, credentials: true },
+  { name: "detached CLI remains alive after mounting", publicStatus: 200, linger: true },
+  { name: "startup fails before requested mounts", publicStatus: 200, startupFailure: true },
+  { name: "warm switch preserves running configuration without SSO", publicStatus: 200, warm: true },
+  { name: "internal ACL enforcement is enabled", publicStatus: 200, aclEnabled: true },
+  { name: "internal proxy is not public", publicStatus: 200, protectedInternal: true },
+]) test(`ensure finalizes an already-mounted checkout: ${scenario.name}`, () => {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-finalize-"))
   const configRoot = path.join(temporary, "gds.clusterconfig.dev")
   const composeRoot = path.join(temporary, "streamliner")
@@ -559,6 +578,8 @@ test("ensure finalizes an already-mounted checkout without rerunning glgroup", (
   for (const directory of [configRoot, composeRoot, cacheRoot, templatesDir, binDir]) {
     fs.mkdirSync(directory)
   }
+  fs.writeFileSync(path.join(composeRoot, "docker-compose.yaml"), "services: {}\n")
+  fs.writeFileSync(path.join(cacheRoot, "glgroup.json"), '{"environment":"development"}\n')
   spawnSync("git", ["init", "-q", templatesDir])
   spawnSync("git", ["-C", templatesDir, "remote", "add", "origin", "git@github.com:glg/epiquery-templates.git"])
   const services = ["epi-general-internal-service", "epi-general-service"]
@@ -575,21 +596,67 @@ test("ensure finalizes an already-mounted checkout without rerunning glgroup", (
   })}\n`)
 
   fs.writeFileSync(path.join(binDir, "docker"), `#!/usr/bin/env node
+const fs = require("node:fs")
 const args = process.argv.slice(2)
 if (args[0] === "exec" && args[2] === "node") {
+  const retryMarker = ${JSON.stringify(path.join(temporary, "connections-retry-"))} + args[1]
+  if (${Boolean(scenario.warm)} && !fs.existsSync(retryMarker)) {
+    fs.writeFileSync(retryMarker, "warming")
+    process.exit(1)
+  }
   process.stdout.write('[{"name":"fixture","driver":"fixture"}]')
   process.exit(0)
 }
 if (args[0] === "inspect") {
+  if (args.some(arg => arg.includes("SECURITY_MODE"))) {
+    process.stdout.write(${Boolean(scenario.protectedInternal)} && args.at(-1).endsWith("nginx") ? "" : "public")
+    process.exit(0)
+  }
+  if (args.some(arg => arg.includes("Config.Env"))) {
+    process.stdout.write(JSON.stringify({environment:["SECRET=discard-me$value"],image:"sha256:fixture"}))
+    process.exit(0)
+  }
+  const switched = fs.existsSync(${JSON.stringify(path.join(temporary, "glgroup-called"))}) ||
+    fs.existsSync(${JSON.stringify(path.join(temporary, "docker-compose-called"))})
+  const mountSource = ${Boolean(scenario.linger || scenario.startupFailure || scenario.warm)} && !switched
+    ? ${JSON.stringify(path.join(temporary, "old-templates"))}
+    : ${JSON.stringify(templatesDir)}
   process.stdout.write(args.some((arg) => arg.includes("Mounts"))
-    ? JSON.stringify([{ Source: ${JSON.stringify(templatesDir)}, Destination: "/epiquery-templates" }])
-    : "true")
+    ? JSON.stringify([{ Source: mountSource, Destination: "/epiquery-templates" }])
+    : String(!${Boolean(scenario.linger || scenario.startupFailure)} || switched))
+}
+if (args[0] === "compose") {
+  const payload = JSON.parse(fs.readFileSync(0, "utf8"))
+  if (!args.includes("--no-deps") || !args.includes("never")) process.exit(9)
+  for (const service of Object.values(payload.services)) {
+    if (service.image !== "sha256:fixture" || service.environment.SECRET !== "discard-me$$value") process.exit(9)
+  }
+  fs.writeFileSync(${JSON.stringify(path.join(temporary, "docker-compose-called"))}, "called")
 }
 `, { mode: 0o755 })
-  fs.writeFileSync(path.join(binDir, "curl"), "#!/bin/sh\ncase \"$*\" in *connections*) printf '%s\\n' '{\"message\":\"ok\",\"connections\":[{\"name\":\"fixture\",\"driver\":\"fixture\",\"server\":\"discard-me\",\"password\":\"discard-me\"}]}' ;; *) printf '%s\\n' '{\"message\":\"ok\"}' ;; esac\n", { mode: 0o755 })
+  fs.writeFileSync(path.join(binDir, "curl"), `#!/usr/bin/env node
+const args = process.argv.slice(2)
+if (args[0] !== "-q") process.exit(42)
+const url = args.at(-1)
+if (url.includes("/connections")) {
+  if (url.includes("/epi-general/") && ${scenario.publicStatus} === 307) {
+    process.stdout.write("Redirecting\\n307\\ntext/plain\\nredirect:https://session.dev.glgresearch.com/bounce/bounceme?url=fixture")
+  } else {
+    process.stdout.write('{"message":"ok","connections":[{"name":"fixture","driver":"fixture","password":"discard-me"}]}\\n200\\napplication/json\\nredirect:')
+  }
+} else process.stdout.write(JSON.stringify({message:"ok",aclsEnabled:${scenario.aclEnabled ? '"ENABLED"' : '"DISABLED"'}}))
+`, { mode: 0o755 })
+  const headerFile = path.join(temporary, "headers")
+  if (scenario.credentials) fs.writeFileSync(headerFile, "Cookie: fixture-session\n", { mode: 0o600 })
   fs.writeFileSync(
     path.join(binDir, "glgroup"),
-    `#!/bin/sh\nprintf called > ${JSON.stringify(path.join(temporary, "glgroup-called"))}\nexit 1\n`,
+    scenario.linger ? `#!/usr/bin/env node
+const fs = require("node:fs")
+fs.writeFileSync(${JSON.stringify(path.join(temporary, "glgroup-called"))}, "called")
+fs.writeFileSync(${JSON.stringify(path.join(temporary, "glgroup-pid"))}, String(process.pid))
+setInterval(() => {}, 1000)
+setTimeout(() => process.exit(7), 3000)
+` : scenario.startupFailure ? "#!/bin/sh\nexit 7\n" : `#!/bin/sh\nprintf called > ${JSON.stringify(path.join(temporary, "glgroup-called"))}\nexit 1\n`,
     { mode: 0o755 },
   )
 
@@ -600,18 +667,63 @@ if (args[0] === "inspect") {
       "epiquery", "ensure", "--templates-dir", templatesDir,
       "--compose-root", composeRoot, "--config-root", configRoot,
       "--cache-root", cacheRoot,
+      "--timeout", "0.1",
     ],
     {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+      env: { ...process.env, PATH: `${binDir}:${process.env.PATH}`,
+        GLG_LOCALDEV_READINESS_HEADERS_FILE: scenario.credentials ? headerFile : "" },
     },
   )
 
-  assert.equal(result.status, 0, result.stderr)
-  const output = JSON.parse(result.stdout)
-  assert.equal(output.epiquery.status, "ready")
-  assert.equal(output.epiquery.composeRoot, composeRoot)
-  assert.equal(fs.existsSync(path.join(temporary, "glgroup-called")), false)
+  if (scenario.credentials) {
+    assert.equal(result.status, 1, result.stderr)
+    assert.equal(JSON.parse(result.stderr).error.code, "EPIQUERY_AUTH_REQUIRED")
+  } else if (scenario.startupFailure) {
+    assert.equal(result.status, 1, result.stderr)
+    assert.equal(JSON.parse(result.stderr).error.code, "COMMAND_FAILED")
+    assert.equal(JSON.parse(fs.readFileSync(path.join(cacheRoot, "epiquery.json"), "utf8")).status, "pending")
+  } else if (scenario.aclEnabled || scenario.protectedInternal) {
+    assert.equal(result.status, 3, result.stderr)
+    assert.equal(JSON.parse(result.stderr).error.code, "EPIQUERY_VALIDATION_AUTH_ENABLED")
+  } else {
+    assert.equal(result.status, 0, result.stderr)
+    const output = JSON.parse(result.stdout)
+    assert.equal(output.epiquery.status, "ready")
+    assert.equal(output.epiquery.composeRoot, composeRoot)
+    assert.equal(output.epiquery.routeChecks["epi-general-internal"].status, "verified")
+    assert.equal(output.epiquery.routeChecks["epi-general"].status,
+      scenario.publicStatus === 307 ? "authentication-required" : "verified")
+    assert.equal(result.stdout.includes("discard-me"), false)
+  }
+  assert.equal(fs.existsSync(path.join(temporary, "glgroup-called")), Boolean(scenario.linger))
+  assert.equal(fs.existsSync(path.join(temporary, "docker-compose-called")), Boolean(scenario.warm))
+  if (scenario.linger) {
+    const pid = Number(fs.readFileSync(path.join(temporary, "glgroup-pid"), "utf8"))
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" })
+  }
+  fs.rmSync(temporary, { recursive: true, force: true })
+})
+
+test("automated queries reject a cached authenticated epi-general target", () => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "glg-epiquery-instance-"))
+  const configRoot = path.join(temporary, "config")
+  const cacheRoot = path.join(temporary, "cache")
+  const templatesDir = path.join(temporary, "templates")
+  for (const directory of [configRoot, cacheRoot, templatesDir]) fs.mkdirSync(directory)
+  spawnSync("git", ["init", "-q", templatesDir])
+  spawnSync("git", ["-C", templatesDir, "remote", "add", "origin", "git@github.com:glg/epiquery-templates.git"])
+  fs.writeFileSync(path.join(templatesDir, "getValue.sql"), "SELECT 1\n")
+  fs.writeFileSync(path.join(cacheRoot, "epiquery.json"), JSON.stringify({
+    status: "ready", templatesDir, baseUrl: "https://local.dev.glgresearch.com/epi-general",
+  }))
+  const result = spawnSync(process.execPath, [
+    fileURLToPath(new URL("./localdev-harness.mjs", import.meta.url)),
+    "epiquery", "query", "--connection", "glglive", "--template", "getValue.sql", "--dry-run",
+    "--config-root", configRoot, "--cache-root", cacheRoot,
+  ], { encoding: "utf8" })
+  assert.equal(result.status, 3, result.stderr)
+  assert.equal(JSON.parse(result.stderr).error.code, "EPIQUERY_VALIDATION_INSTANCE_MISMATCH")
   fs.rmSync(temporary, { recursive: true, force: true })
 })
 
@@ -665,6 +777,10 @@ if (args[0] === "exec" && args[2] === "node") {
   process.exit(0)
 }
 if (args[0] === "inspect") {
+  if (args.some(arg => arg.includes("Config.Env"))) {
+    process.stdout.write(JSON.stringify({environment:["SECRET=discard-me$value"],image:"sha256:fixture"}))
+    process.exit(0)
+  }
   const activeOverride = fs.existsSync(${JSON.stringify(activeOverrideFile)})
     ? fs.readFileSync(${JSON.stringify(activeOverrideFile)}, "utf8")
     : ${JSON.stringify(overrideFile)}
@@ -676,6 +792,12 @@ if (args[0] === "inspect") {
   } else {
     process.stdout.write("true")
   }
+}
+if (args[0] === "compose") {
+  const files = args.filter((arg, index) => args[index - 1] === "-f" && arg !== "-")
+  fs.writeFileSync(${JSON.stringify(activeOverrideFile)}, files.at(-1))
+  const payload = JSON.parse(fs.readFileSync(0, "utf8"))
+  if (Object.values(payload.services).some(service => service.environment.SECRET !== "discard-me$$value")) process.exit(9)
 }
 `, { mode: 0o755 })
   const fakeGlgroup = path.join(binDir, "glgroup")
@@ -689,7 +811,7 @@ if (fileIndex >= 0) {
 }
 `, { mode: 0o755 })
   const fakeCurl = path.join(binDir, "curl")
-  fs.writeFileSync(fakeCurl, "#!/bin/sh\ncase \"$*\" in *connections*) printf '%s\\n' '{\"message\":\"ok\",\"connections\":[{\"name\":\"fixture\",\"driver\":\"fixture\",\"server\":\"discard-me\",\"config\":{\"password\":\"discard-me\"}}]}' ;; *) exit 1 ;; esac\n", { mode: 0o755 })
+  fs.writeFileSync(fakeCurl, "#!/bin/sh\ncase \"$*\" in *connections*) printf '%s\\n' '{\"message\":\"ok\",\"connections\":[{\"name\":\"fixture\",\"driver\":\"fixture\",\"server\":\"discard-me\",\"config\":{\"password\":\"discard-me\"}}]}' '200' 'application/json' 'redirect:' ;; *) exit 1 ;; esac\n", { mode: 0o755 })
 
   const result = spawnSync(
     process.execPath,

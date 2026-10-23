@@ -43,6 +43,23 @@ start and fails on an unrelated port owner.
 
 ## Epiquery Worktrees
 
+### Automated validation instance
+
+Use the **public security mode** of `epi-general-internal` for automated template
+and caller validations. Both its service and nginx proxy must declare
+`SECURITY_MODE=public`, and `/diagnostic` must report `aclsEnabled: DISABLED`.
+The instance named `epi-general` is authentication-protected and is not the
+automated query target. No interactive browser session or session-cookie file
+should be needed for the validation queries themselves; cold-start AWS SSO for
+secret hydration is a separate setup step.
+
+The harness checks this configuration before declaring readiness and rechecks
+it before sending queries. `validationInstance` records the verified instance
+and mode in the result. Cached state targeting the authenticated endpoint is
+rejected with `EPIQUERY_VALIDATION_INSTANCE_MISMATCH`; enabled or unknown auth
+settings are rejected with `EPIQUERY_VALIDATION_AUTH_ENABLED`. These guards do
+not change instance security settings or authorize SQL writes.
+
 Mount the selected `glg/epiquery-templates` checkout into both configured local
 Epiquery services. Use the issue's templates checkout/worktree path directly;
 do not switch a shared main checkout to the issue branch:
@@ -55,14 +72,19 @@ node "$HARNESS" epiquery ensure \
 ```
 
 When validating templates used by Streamliner, also pass
-`--compose-root "$HOME/github/glg/streamliner"`. The harness calls `glgroup
+`--compose-root "$HOME/github/glg/streamliner"`. Cold startup calls `glgroup
 localdev up` from that Compose root and passes the configured
-`gds.clusterconfig.dev` as the headquarters path, so secrets are hydrated by
-`glgroup` and it updates the same service containers that Streamliner owns.
+`gds.clusterconfig.dev` as the headquarters path for secret hydration. Warm
+switches reuse the same service containers' configured credentials.
 
-The harness writes an untracked override in its cache, starts localdev with the
-base, repository, and generated overrides, verifies both Docker bind mounts,
-and waits for the internal Epiquery diagnostic. Its result records the selected
+The harness writes an untracked override in its cache and uses the base,
+repository, and generated overrides. If both Epiquery instances are running, a
+template-only switch recreates just those services, preserving their exact
+images and environment values. Existing credentials pass through Compose stdin
+only, with dollar signs escaped for interpolation; values are neither logged
+nor written to the override. Cold startup uses `glgroup` and needs AWS SSO.
+The harness verifies both Docker bind mounts and waits for the internal
+Epiquery diagnostic. Its result records the selected
 checkout's branch, commit, dirty files, and fingerprint. `status` reports the
 current checkout, whether it changed since ensure, and whether both running
 containers still mount that exact path. Every non-dry-run query checks the
@@ -73,11 +95,28 @@ replacement setup fails, the harness attempts to restore the prior mount; inspec
 
 Ensure also reloads both Epiquery nginx proxies after checking their active
 configuration, including when finalizing already-mounted containers. It verifies
-each routed `/connections` list against the intended service's direct list of
-connection names and drivers. This catches stale DNS routing to the other
-Epiquery instance; a healthy diagnostic alone does not prove route identity.
-For the authenticated public route, set `GLG_LOCALDEV_READINESS_HEADERS_FILE`
-to a protected external curl-header file when required. Values are not recorded.
+the internal routed `/connections` list against the intended service's direct
+connection names and drivers. It also checks the public route when accessible.
+This catches stale DNS routing; a healthy diagnostic alone does not prove route
+identity. Each result is recorded in `routeChecks`.
+Connection probes retry during service startup rather than failing on the first
+request before a recreated container is listening.
+
+The public route may legitimately require sign-in. Without credentials, its
+401/403 or Bounce redirect is recorded as `authentication-required`; it does not
+block queries through the verified internal route, and does not count as public
+feature verification. To require the authenticated public check, set
+`GLG_LOCALDEV_READINESS_HEADERS_FILE` to a protected external curl-header file.
+Rejected credentials fail immediately with `EPIQUERY_AUTH_REQUIRED`. Header
+values are not recorded. Harness Epiquery requests ignore `.curlrc`, so a global
+redirect-following option cannot hide the original authentication response.
+
+Detached `glgroup localdev up` can retain its SSO browser wait after updating
+Compose. Epiquery startup waits for the requested mounts to be running, then
+validates routes and the diagnostic. It terminates only its own startup process
+group after completion or failure; it does not wait for the browser to close.
+Startup is bounded by the readiness timeout (with a five-second minimum for
+process startup), and a failed CLI is not treated as successful readiness.
 
 The localdev stack is shared state. Run `status` first; use `--replace` only when
 the current task intentionally takes over the active template mount. After an

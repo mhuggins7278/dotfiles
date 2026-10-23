@@ -22,6 +22,7 @@ const EPIQUERY_SERVICES = [
   "epi-general-internal-service",
   "epi-general-service",
 ]
+const EPIQUERY_VALIDATION_BASE_URL = "https://local.dev.glgresearch.com/epi-general-internal"
 
 // Fingerprint HEAD plus file contents so edits invalidate a reused host process.
 function revision(root) {
@@ -306,7 +307,7 @@ export function findEpiqueryErrors(value) {
 }
 
 export function parseCurlResponse(output) {
-  const match = String(output).match(/\n(\d{3})(?:\n([^\n]*))?\s*$/)
+  const match = String(output).match(/\n(\d{3})(?:\n((?!redirect:)[^\n]*))?(?:\nredirect:([^\n]*))?\s*$/)
   if (!match) {
     throw new HarnessError(
       "INVALID_HTTP_RESPONSE",
@@ -317,6 +318,17 @@ export function parseCurlResponse(output) {
     contentType: match[2]?.trim() || null,
     status: Number(match[1]),
     body: String(output).slice(0, match.index),
+    ...(match[3] !== undefined ? { redirectUrl: match[3].trim() || null } : {}),
+  }
+}
+
+function requiresRouteAuthentication(response) {
+  if (response.status === 401 || response.status === 403) return true
+  if (response.status < 300 || response.status >= 400 || !response.redirectUrl) return false
+  try {
+    return new URL(response.redirectUrl).pathname.startsWith("/bounce/")
+  } catch {
+    return false
   }
 }
 
@@ -622,6 +634,132 @@ function runOperation(operation, context = {}) {
     )
   }
   return result
+}
+
+function runningEpiqueryConfiguration() {
+  const containers = epiqueryContainerState()
+  if (!Object.values(containers).every((container) => container.running)) return null
+  const configuration = {}
+  for (const service of EPIQUERY_SERVICES) {
+    const output = commandOutput("docker", ["inspect", "--format",
+      '{"environment":{{json .Config.Env}},"image":{{json .Image}}}', service])
+    let settings
+    try { settings = JSON.parse(output) } catch { settings = null }
+    if (!Array.isArray(settings?.environment) || typeof settings.image !== "string") {
+      throw new HarnessError("EPIQUERY_ENV_UNAVAILABLE", "could not capture running Epiquery configuration", { service })
+    }
+    configuration[service] = settings
+  }
+  return configuration
+}
+
+function switchRunningEpiquery(operation, context, configuration, timeoutMs) {
+  const fileIndex = operation.args.indexOf("-f")
+  const files = operation.args[fileIndex + 1].split(" ")
+  const args = ["compose", ...files.flatMap((file) => ["-f", file]), "-f", "-",
+    "up", "-d", "--no-deps", "--pull", "never", ...EPIQUERY_SERVICES]
+  const services = Object.fromEntries(Object.entries(configuration).map(([service, settings]) => [service, {
+    image: settings.image,
+    environment: Object.fromEntries(settings.environment.map((entry) => {
+      const separator = entry.indexOf("=")
+      if (separator < 1) throw new HarnessError("EPIQUERY_ENV_UNAVAILABLE", "invalid running environment entry", { service })
+      return [entry.slice(0, separator), entry.slice(separator + 1).replace(/\$/g, () => "$$")]
+    })),
+  }]))
+  // Pass existing credentials through stdin only; never write or report this payload.
+  context.operations?.push({ command: "docker", args, cwd: operation.cwd })
+  const result = spawnSync("docker", args, {
+    cwd: operation.cwd,
+    encoding: "utf8",
+    input: JSON.stringify({ services }),
+    timeout: Math.max(timeoutMs, 5000),
+    maxBuffer: 10 * 1024 * 1024,
+  })
+  if (result.error || result.status !== 0) {
+    throw new HarnessError("EPIQUERY_SWITCH_FAILED", "could not switch running Epiquery template mounts", {
+      exitCode: result.status, reason: result.error?.code,
+    })
+  }
+  const updated = runningEpiqueryConfiguration()
+  for (const service of EPIQUERY_SERVICES) {
+    const original = configuration[service]
+    const current = updated?.[service]
+    if (!current || current.image !== original.image ||
+      JSON.stringify([...current.environment].sort()) !== JSON.stringify([...original.environment].sort())) {
+      throw new HarnessError("EPIQUERY_ENV_CHANGED", "running Epiquery configuration was not preserved", { service })
+    }
+  }
+}
+
+async function executeEpiqueryPlan(plan, context, templatesDir, timeoutMs) {
+  for (const operation of plan) {
+    if (context.dryRun || operation.command !== "glgroup" || operation.args[1] !== "up") {
+      runOperation(operation, context)
+      continue
+    }
+    const running = runningEpiqueryConfiguration()
+    if (running) {
+      switchRunningEpiquery(operation, context, running, timeoutMs)
+      verifyEpiqueryMounts(templatesDir)
+      continue
+    }
+    context.operations?.push(operation)
+    // Detached glgroup startup can retain its SSO browser wait after Compose is done.
+    // Mount readiness, followed by route/diagnostic checks, is the completion signal.
+    const child = spawn(operation.command, operation.args, {
+      cwd: operation.cwd || context.cwd,
+      env: operation.env || process.env,
+      detached: true,
+      stdio: "ignore",
+    })
+    let closed = false
+    let code = null
+    let spawnError = null
+    child.on("error", (error) => { spawnError = error })
+    const exited = new Promise((resolve) => child.once("close", (exitCode) => {
+      closed = true
+      code = exitCode
+      resolve()
+    }))
+    const deadline = Date.now() + Math.max(timeoutMs, 5000)
+    let mounted = false
+    try {
+      while (Date.now() < deadline) {
+        if (spawnError || (closed && code !== 0)) {
+          throw new HarnessError("COMMAND_FAILED", "glgroup Epiquery startup failed", {
+            exitCode: code, reason: spawnError?.code,
+          })
+        }
+        const containers = epiqueryContainerState()
+        if (Object.values(containers).every((container) =>
+          container.running && container.mountSource === canonicalPath(templatesDir))) {
+          mounted = true
+          break
+        }
+        await wait(100)
+      }
+      if (!mounted) throw new HarnessError("EPIQUERY_STARTUP_TIMEOUT",
+        "glgroup did not activate both requested Epiquery mounts before the startup deadline", {
+          templatesDir,
+        })
+      verifyEpiqueryMounts(templatesDir)
+    } finally {
+      // Docker inspection is synchronous; drain a completed child's queued close event.
+      if (!closed) await Promise.race([exited, wait(50)])
+      if (!closed && child.pid) {
+        try { process.kill(-child.pid, "SIGTERM") } catch (error) {
+          if (error.code !== "ESRCH") throw error
+        }
+        await Promise.race([exited, wait(2000)])
+        if (!closed) {
+          try { process.kill(-child.pid, "SIGKILL") } catch (error) {
+            if (error.code !== "ESRCH") throw error
+          }
+          await Promise.race([exited, wait(1000)])
+        }
+      }
+    }
+  }
 }
 
 function commandOutput(command, args, options = {}) {
@@ -1294,6 +1432,7 @@ async function waitForDiagnostic(baseUrl, timeoutMs) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const output = commandOutput("curl", [
+      "-q",
       "--silent",
       "--show-error",
       "--max-time",
@@ -1317,6 +1456,26 @@ async function waitForDiagnostic(baseUrl, timeoutMs) {
   )
 }
 
+function validateEpiqueryValidationMode(baseUrl, diagnostic) {
+  if (baseUrl !== EPIQUERY_VALIDATION_BASE_URL) {
+    throw new HarnessError("EPIQUERY_VALIDATION_INSTANCE_MISMATCH",
+      "automated validation must use the auth-free epi-general-internal instance; run epiquery ensure", null, 3)
+  }
+  if (String(diagnostic?.aclsEnabled).toUpperCase() !== "DISABLED") {
+    throw new HarnessError("EPIQUERY_VALIDATION_AUTH_ENABLED",
+      "automated validation requires epi-general-internal with ACL enforcement disabled", null, 3)
+  }
+  for (const container of ["epi-general-internal-service", "epi-general-internal-nginx"]) {
+    const mode = commandOutput("docker", ["inspect", "--format",
+      '{{range .Config.Env}}{{if eq . "SECURITY_MODE=public"}}public{{end}}{{end}}', container])
+    if (mode !== "public") {
+      throw new HarnessError("EPIQUERY_VALIDATION_AUTH_ENABLED",
+        "automated validation requires SECURITY_MODE=public on the internal Epiquery instance", { container }, 3)
+    }
+  }
+  return { instance: "epi-general-internal", securityMode: "public", aclsEnabled: "DISABLED" }
+}
+
 export function normalizeEpiqueryConnections(value) {
   const connections = value && !Array.isArray(value) && value.message === "ok"
     ? value.connections
@@ -1330,7 +1489,24 @@ export function normalizeEpiqueryConnections(value) {
   return normalized.sort((left, right) => left.name.localeCompare(right.name) || left.driver.localeCompare(right.driver))
 }
 
+async function waitForEpiqueryConnections(service, timeoutMs) {
+  const deadline = Date.now() + Math.max(timeoutMs, 5000)
+  while (Date.now() < deadline) {
+    let expected = null
+    try {
+      const output = commandOutput("docker", ["exec", service, "node", "-e", 'fetch("http://127.0.0.1:8080/connections", { signal: AbortSignal.timeout(5000) }).then(async (response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); const body = await response.json(); if (body?.message !== "ok" || !Array.isArray(body.connections)) throw new Error("invalid connections response"); const safe = body.connections.map(({ name, driver }) => ({ name, driver })); process.stdout.write(JSON.stringify(safe)); }).catch(() => process.exit(1))'], {
+        timeout: Math.min(15000, Math.max(1000, deadline - Date.now())),
+      })
+      expected = normalizeEpiqueryConnections(JSON.parse(output))
+    } catch { /* The restarted service may not be listening yet. */ }
+    if (expected) return expected
+    await wait(100)
+  }
+  throw new HarnessError("EPIQUERY_CONNECTIONS_UNAVAILABLE", `could not read safe connection identities from ${service}`, { service })
+}
+
 async function refreshEpiqueryProxyRoutes(timeoutMs) {
+  const routeChecks = {}
   const routes = [
     { route: "epi-general-internal", service: "epi-general-internal-service", proxy: "epi-general-internal-nginx", headers: false },
     { route: "epi-general", service: "epi-general-service", proxy: "epi-general-nginx", headers: true },
@@ -1349,26 +1525,44 @@ async function refreshEpiqueryProxyRoutes(timeoutMs) {
   // nginx reloads workers asynchronously; allow the new DNS resolutions to settle.
   await wait(Math.min(1000, timeoutMs))
   for (const { route, service, headers } of routes) {
-    const directOutput = commandOutput("docker", ["exec", service, "node", "-e", 'fetch("http://127.0.0.1:8080/connections").then(async (response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); const body = await response.json(); if (body?.message !== "ok" || !Array.isArray(body.connections)) throw new Error("invalid connections response"); const safe = body.connections.map(({ name, driver }) => ({ name, driver })); process.stdout.write(JSON.stringify(safe)); }).catch(() => process.exit(1))'], { timeout: 15_000 })
-    let expected
-    try { expected = normalizeEpiqueryConnections(JSON.parse(directOutput)) } catch { expected = null }
-    if (!expected) throw new HarnessError("EPIQUERY_CONNECTIONS_UNAVAILABLE", `could not read safe connection identities from ${service}`, { service })
+    const expected = await waitForEpiqueryConnections(service, timeoutMs)
     const url = `https://local.dev.glgresearch.com/${route}/connections`
     const deadline = Date.now() + timeoutMs
     let matched = false
     let observed = null
+    let response = null
     while (Date.now() < deadline && !matched) {
       const headerFile = headers && process.env.GLG_LOCALDEV_READINESS_HEADERS_FILE
-      const args = ["--silent", "--show-error", "--max-time", "5", ...(headerFile ? ["--header", `@${headerFile}`] : []), url]
+      const args = ["-q", "--silent", "--show-error", "--max-time", "5",
+        ...(headerFile ? ["--header", `@${headerFile}`] : []),
+        "--write-out", "\n%{http_code}\n%{content_type}\nredirect:%{redirect_url}", url]
       const output = commandOutput("curl", args)
       try {
-        observed = normalizeEpiqueryConnections(JSON.parse(output))
-        matched = JSON.stringify(observed) === JSON.stringify(expected)
+        response = parseCurlResponse(output)
+      } catch { response = null }
+      if (response && requiresRouteAuthentication(response)) {
+        if (headers && !headerFile) {
+          // Queries use the verified internal route. Public sign-in is a separate check.
+          routeChecks[route] = { status: "authentication-required", httpStatus: response.status }
+          matched = true
+          break
+        }
+        throw new HarnessError("EPIQUERY_AUTH_REQUIRED",
+          `Epiquery ${route} requires valid authentication; configure GLG_LOCALDEV_READINESS_HEADERS_FILE for the public route`,
+          { route, service, httpStatus: response.status })
+      }
+      try {
+        observed = response?.status === 200
+          ? normalizeEpiqueryConnections(JSON.parse(response.body))
+          : null
+        matched = observed !== null && JSON.stringify(observed) === JSON.stringify(expected)
+        if (matched) routeChecks[route] = { status: "verified", httpStatus: response.status }
       } catch { observed = null }
       if (!matched) await wait(1000)
     }
-    if (!matched) throw new HarnessError("EPIQUERY_ROUTE_MISMATCH", `Epiquery ${route} proxy does not match ${service}; verify nginx DNS refresh and route configuration`, { route, service, expected, observed })
+    if (!matched) throw new HarnessError("EPIQUERY_ROUTE_MISMATCH", `Epiquery ${route} proxy does not match ${service}; verify nginx DNS refresh and route configuration`, { route, service, expected, observed, httpStatus: response?.status, contentType: response?.contentType })
   }
+  return routeChecks
 }
 
 function parseParams(value) {
@@ -1587,7 +1781,7 @@ async function ensureEpiquery(options) {
       templatesDir,
     })
   }
-  const readyState = (containers, diagnostic) => ({
+  const readyState = (containers, diagnostic, routeChecks) => ({
     baseUrl: "https://local.dev.glgresearch.com/epi-general-internal",
     checkout: templatesCheckout,
     composeRoot: paths.composeRoot,
@@ -1597,7 +1791,10 @@ async function ensureEpiquery(options) {
     diagnosticUrl: diagnostic.url,
     overrideFile,
     previousContainers,
+    routeChecks,
+    validationInstance: validateEpiqueryValidationMode(EPIQUERY_VALIDATION_BASE_URL, diagnostic.diagnostic),
     status: "ready",
+    validationScope: "internal-route-and-template-mount-readiness",
     templatesDir,
     updatedAt: new Date().toISOString(),
   })
@@ -1617,10 +1814,10 @@ async function ensureEpiquery(options) {
     )
     if (alreadyMounted) {
       const baseUrl = "https://local.dev.glgresearch.com/epi-general-internal"
-      await refreshEpiqueryProxyRoutes(timeoutMs)
+      const routeChecks = await refreshEpiqueryProxyRoutes(timeoutMs)
       const diagnostic = await waitForDiagnostic(baseUrl, timeoutMs)
       return persistReadyState(
-        readyState(verifyEpiqueryMounts(templatesDir), diagnostic),
+        readyState(verifyEpiqueryMounts(templatesDir), diagnostic, routeChecks),
       )
     }
   }
@@ -1630,7 +1827,7 @@ async function ensureEpiquery(options) {
     epiqueryOverride: overrideFile,
   })
   try {
-    executePlan(plan, context)
+    await executeEpiqueryPlan(plan, context, templatesDir, timeoutMs)
 
     if (context.dryRun) {
       return {
@@ -1646,9 +1843,9 @@ async function ensureEpiquery(options) {
 
     const containers = verifyEpiqueryMounts(templatesDir)
     const baseUrl = "https://local.dev.glgresearch.com/epi-general-internal"
-    await refreshEpiqueryProxyRoutes(timeoutMs)
+    const routeChecks = await refreshEpiqueryProxyRoutes(timeoutMs)
     const diagnostic = await waitForDiagnostic(baseUrl, timeoutMs)
-    return persistReadyState(readyState(containers, diagnostic))
+    return persistReadyState(readyState(containers, diagnostic, routeChecks))
   } catch (error) {
     if (context.dryRun || !previousState || !previousOverrideExists) throw error
 
@@ -1657,10 +1854,10 @@ async function ensureEpiquery(options) {
         ...planOptions(paths),
         epiqueryOverride: previousOverrideFile,
       })
-      executePlan(restorePlan, { operations: [] })
+      await executeEpiqueryPlan(restorePlan, { operations: [] }, previousState.templatesDir, timeoutMs)
       const containers = verifyEpiqueryMounts(previousState.templatesDir)
-      await refreshEpiqueryProxyRoutes(timeoutMs)
-      writeJson(paths.epiqueryState, { ...previousState, containers })
+      const routeChecks = await refreshEpiqueryProxyRoutes(timeoutMs)
+      writeJson(paths.epiqueryState, { ...previousState, containers, routeChecks })
       if (overrideFile !== previousOverrideFile) fs.rmSync(overrideFile, { force: true })
       if (error instanceof HarnessError) {
         error.details = {
@@ -1715,6 +1912,10 @@ async function queryEpiquery(options) {
       3,
     )
   }
+  if (state.baseUrl !== EPIQUERY_VALIDATION_BASE_URL) {
+    throw new HarnessError("EPIQUERY_VALIDATION_INSTANCE_MISMATCH",
+      "automated validation must use the auth-free epi-general-internal instance; run epiquery ensure", null, 3)
+  }
   const templatesDir = canonicalPath(state.templatesDir)
   const currentCheckout = inspectTemplatesCheckout(templatesDir)
   if (state.checkout?.fingerprint && currentCheckout.fingerprint !== state.checkout.fingerprint) {
@@ -1754,12 +1955,15 @@ async function queryEpiquery(options) {
     }
   }
 
+  const diagnostic = await waitForDiagnostic(state.baseUrl, Number(options.timeout || 90) * 1000)
+  const validationInstance = validateEpiqueryValidationMode(state.baseUrl, diagnostic.diagnostic)
   fs.mkdirSync(paths.cacheRoot, { recursive: true })
   const paramsFile = path.join(paths.cacheRoot, `query-${process.pid}.json`)
   fs.writeFileSync(paramsFile, JSON.stringify(params), { mode: 0o600 })
   let result
   try {
     result = spawnSync("curl", [
+      "-q",
       "--silent",
       "--show-error",
       "--max-time",
@@ -1771,7 +1975,7 @@ async function queryEpiquery(options) {
       "--data-binary",
       `@${paramsFile}`,
       "--write-out",
-      "\n%{http_code}\n%{content_type}",
+      "\n%{http_code}\n%{content_type}\nredirect:%{redirect_url}",
       url,
     ], {
       encoding: "utf8",
@@ -1789,6 +1993,16 @@ async function queryEpiquery(options) {
     )
   }
   const response = parseCurlResponse(result.stdout)
+  if (requiresRouteAuthentication(response)) {
+    throw new HarnessError("EPIQUERY_AUTH_REQUIRED", "Epiquery query requires authentication", {
+      httpStatus: response.status, template: template.relative,
+    })
+  }
+  if (response.status >= 300 && response.status < 400) {
+    throw new HarnessError("EPIQUERY_REQUEST_REDIRECT", "Epiquery query redirected instead of returning a rowset", {
+      httpStatus: response.status, template: template.relative,
+    })
+  }
   const parsed = parseEpiqueryBody(response)
   const errors = findEpiqueryErrors(parsed)
   if (response.status >= 400 || errors.length > 0) {
@@ -1805,6 +2019,7 @@ async function queryEpiquery(options) {
     connection: options.connection,
     checkout: currentCheckout,
     httpStatus: response.status,
+    validationInstance,
     response: options.summaryOnly ? undefined : parsed,
     resultCount: Array.isArray(parsed) ? parsed.length : null,
     template: template.relative,

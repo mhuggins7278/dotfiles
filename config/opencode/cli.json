@@ -25,5 +25,9 @@
     "scrollbar": true,
     "thinking": "show"
   },
+  "attention": {
+    "notifications": true,
+    "sound": true
+  },
   "animations": true
 }

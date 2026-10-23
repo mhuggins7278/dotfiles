@@ -38,6 +38,10 @@ it inline: V2 does not load the `instructions` configuration field.
   available native subagents for explicitly requested delegation that does not
   need a separate branch; otherwise work in the main session. Do not use
   Worktrunk (`wt`) for new agent workflows or call `git worktree` directly.
+- When syncing a working-branch worktree with main, default to rebasing the
+  working branch onto main so branch changes stay at the head. Use merge
+  instead when the branch is shared or deployed and a rebase would require a
+  disruptive force-push.
 - When a task uses `~/.dotfiles`, edit the repository source rather than a
   symlink destination. The `dotfiles` skill owns the detailed mapping.
 - For any task involving source code in a GLG-owned repository, including an

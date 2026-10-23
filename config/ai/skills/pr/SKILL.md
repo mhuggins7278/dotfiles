@@ -31,18 +31,24 @@ against the actual target before publishing. If unrelated history or an
 incompatible base requires code or Git-history changes, report the blocker
 rather than silently rewriting the reviewed branch during publication.
 
-Read a PR template when present. Run documented checks relevant to the change,
-but do not install dependencies or run unrelated suites by default. Record
-exact commands and results, including meaningful checks that were unavailable.
+Find and use the repository's PR template when one exists. Preserve its
+structure, headings, prompts, and checkboxes; fill them in rather than replacing
+the template with a newly structured body. Fit the summary, changes, and testing
+information into the template's existing sections. Use the default structure
+below only when the repository has no PR template. Run documented checks
+relevant to the change, but do not install dependencies or run unrelated suites
+by default. Record exact commands and results, including meaningful checks
+that were unavailable.
 
 For a repository under `~/github/glg/`, read
 `~/.dotfiles/config/opencode/references/glg-workflow.md` before creating or
 updating the PR. It owns branch naming, production tracking, and project rules.
 
-Use conversation context and the inspected diff to write the description. A
-useful default structure is `Summary`, `Changes`, and `Testing`; explain why
-before implementation details, and include a before/after comparison for UI
-or performance changes. Keep the title concise (72 characters or fewer).
+Use conversation context and the inspected diff to write the description. When
+there is no repository PR template, a useful default structure is `Summary`,
+`Changes`, and `Testing`; explain why before implementation details, and include
+a before/after comparison for UI or performance changes. Keep the title concise
+(72 characters or fewer).
 If the user asks to open the PR in a browser, use `gh pr create --web` with the
 prepared title and body; otherwise use the normal create/update flow below.
 

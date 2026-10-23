@@ -12,7 +12,7 @@ panes:
 
 sidebar:
   position: left
-  width: "10%"
+  width: 40
   layout: tiles
 
 # These are Workmux launch profiles, not registered OpenCode agents. Each
