@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# pr-plan-review - Open the selected PR in Plannotator in a Rex tab.
+# Usage: pr-plan-review <pr_number> <repo_name> <repo_path>
+
+set -euo pipefail
+
+if [ "$#" -ne 3 ]; then
+  echo "Usage: pr-plan-review <pr_number> <repo_name> <repo_path>" >&2
+  exit 2
+fi
+
+PR_NUM="$1"
+REPO_NAME="$2"
+REPO_PATH="$3"
+
+if [[ "$REPO_PATH" == hex:* ]]; then
+  REPO_PATH_HEX="${REPO_PATH#hex:}"
+  if [[ ! "$REPO_PATH_HEX" =~ ^([[:xdigit:]]{2})*$ ]]; then
+    echo "[pr-plan-review] invalid encoded repository path" >&2
+    exit 1
+  fi
+  REPO_PATH=$(printf '%s' "$REPO_PATH_HEX" | xxd -r -p)
+fi
+if [[ "$REPO_PATH" == \~/* ]]; then
+  REPO_PATH="$HOME/${REPO_PATH:2}"
+elif [[ "$REPO_PATH" == \~ ]]; then
+  REPO_PATH="$HOME"
+fi
+
+[[ "$PR_NUM" =~ ^[0-9]+$ ]] || {
+  echo "[pr-plan-review] invalid PR number: $PR_NUM" >&2
+  exit 1
+}
+[[ "$REPO_NAME" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || {
+  echo "[pr-plan-review] invalid repository name: $REPO_NAME" >&2
+  exit 1
+}
+
+git -C "$REPO_PATH" rev-parse --show-toplevel >/dev/null 2>&1 || {
+  echo "[pr-plan-review] not a Git repository: $REPO_PATH" >&2
+  exit 1
+}
+PR_URL=$(gh pr view "$PR_NUM" -R "$REPO_NAME" --json url --jq .url)
+command -v plannotator >/dev/null 2>&1 || {
+  echo "[pr-plan-review] plannotator is not installed" >&2
+  exit 1
+}
+
+REPO="${REPO_NAME##*/}"
+OWNER="${REPO_NAME%%/*}"
+DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+"$DOTFILES_ROOT/scripts/rex-window" --session "review-pr-$PR_NUM" \
+  --tab "$OWNER-$REPO--plannotator-pr-$PR_NUM" --cwd "$REPO_PATH" \
+  -- plannotator review "$PR_URL"

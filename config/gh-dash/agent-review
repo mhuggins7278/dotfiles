@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-review - Spawn an OpenCode PR review through Workmux.
+# agent-review - Review a pinned GitHub PR head in a Rex tab.
 # Usage: agent-review <pr_number> <repo_name> <repo_path>
 
 set -euo pipefail
@@ -13,8 +13,6 @@ PR_NUM="$1"
 REPO_NAME="$2"
 REPO_PATH="$3"
 
-# gh-dash commands are shell strings, so they pass RepoPath as inert hex.
-# Octo invokes this script with an argument vector and continues to pass it raw.
 if [[ "$REPO_PATH" == hex:* ]]; then
   REPO_PATH_HEX="${REPO_PATH#hex:}"
   if [[ ! "$REPO_PATH_HEX" =~ ^([[:xdigit:]]{2})*$ ]]; then
@@ -23,37 +21,36 @@ if [[ "$REPO_PATH" == hex:* ]]; then
   fi
   REPO_PATH=$(printf '%s' "$REPO_PATH_HEX" | xxd -r -p)
 fi
+if [[ "$REPO_PATH" == \~/* ]]; then
+  REPO_PATH="$HOME/${REPO_PATH:2}"
+elif [[ "$REPO_PATH" == \~ ]]; then
+  REPO_PATH="$HOME"
+fi
 
 if [[ ! "$PR_NUM" =~ ^[0-9]+$ ]]; then
   echo "[agent-review] invalid PR number: $PR_NUM" >&2
   exit 1
 fi
-
 if [[ ! "$REPO_NAME" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "[agent-review] invalid repository name: $REPO_NAME" >&2
   exit 1
 fi
 
-# Ensure the repo is cloned locally under ~/github/{org}/{repo}.
 OWNER="${REPO_NAME%%/*}"
 REPO="${REPO_NAME##*/}"
 CANONICAL_REPO_PATH="$HOME/github/$OWNER/$REPO"
-
 if ! git -C "$REPO_PATH" rev-parse --show-toplevel >/dev/null 2>&1; then
   REPO_PATH="$CANONICAL_REPO_PATH"
-
   if ! git -C "$REPO_PATH" rev-parse --show-toplevel >/dev/null 2>&1; then
     if [ -e "$REPO_PATH" ]; then
       echo "[agent-review] path exists but is not a git repo: $REPO_PATH" >&2
       exit 1
     fi
-
     mkdir -p "$HOME/github/$OWNER"
     gh repo clone "$REPO_NAME" "$REPO_PATH"
   fi
 fi
 
-# Resolve the remote whose URL names the repository selected in gh-dash/Octo.
 TARGET_REMOTE=""
 REPO_NAME_LOWER=$(tr '[:upper:]' '[:lower:]' <<<"$REPO_NAME")
 while IFS= read -r remote; do
@@ -67,7 +64,6 @@ while IFS= read -r remote; do
   fi
   remote_repo="${remote_repo%.git}"
   remote_repo_lower=$(tr '[:upper:]' '[:lower:]' <<<"$remote_repo")
-
   if [ "$remote_repo_lower" = "$REPO_NAME_LOWER" ]; then
     TARGET_REMOTE="$remote"
     break
@@ -79,61 +75,93 @@ if [ -z "$TARGET_REMOTE" ]; then
   exit 1
 fi
 
-IFS=$'\t' read -r BRANCH BASE_BRANCH HEAD_SHA PR_URL < <(
+IFS=$'\t' read -r BASE_BRANCH HEAD_SHA PR_URL < <(
   gh pr view "$PR_NUM" -R "$REPO_NAME" \
-    --json headRefName,baseRefName,headRefOid,url \
-    --jq '[.headRefName, .baseRefName, .headRefOid, .url] | @tsv'
+    --json baseRefName,headRefOid,url \
+    --jq '[.baseRefName, .headRefOid, .url] | @tsv'
 )
+[[ "$HEAD_SHA" =~ ^[[:xdigit:]]{40}$ ]] || {
+  echo "[agent-review] GitHub returned an invalid PR head SHA" >&2
+  exit 1
+}
 
+# Review the base-repository PR ref, including fork PRs, at the exact SHA read
+# from GitHub. Do not run Worktrunk hooks for untrusted PR code.
 git -C "$REPO_PATH" fetch "$TARGET_REMOTE" \
   "+refs/heads/$BASE_BRANCH:refs/remotes/$TARGET_REMOTE/$BASE_BRANCH"
+PR_REF="refs/remotes/$TARGET_REMOTE/pull/$PR_NUM"
+git -C "$REPO_PATH" fetch "$TARGET_REMOTE" "+refs/pull/$PR_NUM/head:$PR_REF"
+FETCHED_SHA=$(git -C "$REPO_PATH" rev-parse "$PR_REF")
+[[ "$FETCHED_SHA" == "$HEAD_SHA" ]] || {
+  echo "[agent-review] PR head changed during fetch; expected $HEAD_SHA, fetched $FETCHED_SHA" >&2
+  exit 1
+}
 
 REVIEW_BRANCH="review-pr-${PR_NUM}"
-REVIEW_PATH=""
+REVIEW_BRANCH_EXISTS=false
 if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$REVIEW_BRANCH"; then
+  REVIEW_BRANCH_EXISTS=true
   if [ "$(git -C "$REPO_PATH" config --bool --get \
     "branch.$REVIEW_BRANCH.opencode-review" || true)" != true ]; then
     echo "[agent-review] refusing to replace unowned branch: $REVIEW_BRANCH" >&2
     exit 1
   fi
+fi
 
-  REVIEW_PATH=$(cd "$REPO_PATH" && workmux path "$REVIEW_BRANCH" 2>/dev/null || true)
-  if [ -z "$REVIEW_PATH" ]; then
-    git -C "$REPO_PATH" branch -D "$REVIEW_BRANCH"
-  elif [ "$(git -C "$REVIEW_PATH" rev-parse HEAD)" != "$HEAD_SHA" ]; then
-    if [ -n "$(git -C "$REVIEW_PATH" status --porcelain)" ]; then
-      echo "[agent-review] outdated review worktree is not clean: $REVIEW_PATH" >&2
-      exit 1
-    fi
-    (cd "$REPO_PATH" && workmux remove --force "$REVIEW_BRANCH")
-  elif [ -n "$(git -C "$REVIEW_PATH" status --porcelain)" ]; then
-    echo "[agent-review] retained review worktree is not clean: $REVIEW_PATH" >&2
+WORKTREE_INFO=$(wt -C "$REPO_PATH" list --format=json | jq -c \
+  --arg branch "$REVIEW_BRANCH" \
+  '[.items[] | select(.branch == $branch and .worktree != null)][0] // empty')
+REVIEW_PATH=""
+if [ -n "$WORKTREE_INFO" ]; then
+  REVIEW_PATH=$(jq -r '.worktree.path' <<<"$WORKTREE_INFO")
+  CURRENT_SHA=$(git -C "$REVIEW_PATH" rev-parse HEAD)
+  if [ -n "$(git -C "$REVIEW_PATH" status --porcelain)" ]; then
+    echo "[agent-review] review worktree is not clean: $REVIEW_PATH" >&2
     exit 1
   fi
+  if [[ "$CURRENT_SHA" != "$HEAD_SHA" ]]; then
+    SESSION_LABEL="review-pr-$PR_NUM"
+    TAB_LABEL="$OWNER-$REPO--review-pr-$PR_NUM"
+    SESSION_ID=$(rex ls --json | jq -r --arg label "$SESSION_LABEL" \
+      '[.sessions[] | select(.label == $label)][0].session_id // empty')
+    if [[ -n "$SESSION_ID" ]] && rex session inspect "$SESSION_ID" --json \
+      | jq -e --arg label "$TAB_LABEL" '.windows[]? | select(.label == $label)' >/dev/null; then
+      echo "[agent-review] existing Rex review tab is still open on an older PR head; close it before retrying" >&2
+      exit 1
+    fi
+    (cd "$REPO_PATH" && wt remove --force-delete --no-hooks --foreground "$REVIEW_BRANCH")
+    REVIEW_PATH=""
+    REVIEW_BRANCH_EXISTS=false
+  fi
+elif [[ "$REVIEW_BRANCH_EXISTS" == true ]]; then
+  wt -C "$REPO_PATH" remove --force-delete --no-hooks --foreground "$REVIEW_BRANCH"
+  REVIEW_BRANCH_EXISTS=false
 fi
 
-REVIEW_PROMPT="/review ${PR_URL}"
-
-git -C "$REPO_PATH" config "branch.$REVIEW_BRANCH.opencode-review" true
-
-if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$REVIEW_BRANCH"; then
-  (cd "$REPO_PATH" && workmux add "$REVIEW_BRANCH" \
-    --no-hooks \
-    --mode session \
-    --agent pr-reviewer \
-    --open-if-exists \
-    --prompt "$REVIEW_PROMPT")
-else
-  (cd "$REPO_PATH" && workmux add --pr "$PR_URL" "$REVIEW_BRANCH" \
-    --no-hooks \
-    --mode session \
-    --agent pr-reviewer \
-    --prompt "$REVIEW_PROMPT")
+if [[ -z "$REVIEW_PATH" ]]; then
+  git -C "$REPO_PATH" config "branch.$REVIEW_BRANCH.opencode-review" true
+  if [[ "$REVIEW_BRANCH_EXISTS" == true ]]; then
+    RECEIPT=$(wt -C "$REPO_PATH" switch "$REVIEW_BRANCH" \
+      --no-hooks --no-cd --format=json)
+  else
+    RECEIPT=$(wt -C "$REPO_PATH" switch --create "$REVIEW_BRANCH" \
+      --base "$HEAD_SHA" --no-hooks --no-cd --format=json)
+  fi
+  REVIEW_PATH=$(jq -er '.worktree_path // .worktree.path // .path' <<<"$RECEIPT")
 fi
 
-REVIEW_PATH=$(cd "$REPO_PATH" && workmux path "$REVIEW_BRANCH")
-if [ "$(git -C "$REVIEW_PATH" rev-parse HEAD)" != "$HEAD_SHA" ]; then
-  (cd "$REPO_PATH" && workmux remove --force "$REVIEW_BRANCH") || true
-  echo "[agent-review] Workmux did not check out the exact PR head" >&2
+ACTUAL_SHA=$(git -C "$REVIEW_PATH" rev-parse HEAD)
+if [[ "$ACTUAL_SHA" != "$HEAD_SHA" ]]; then
+  echo "[agent-review] refusing to launch: expected PR head $HEAD_SHA, worktree is $ACTUAL_SHA" >&2
   exit 1
 fi
+if [ -n "$(git -C "$REVIEW_PATH" status --porcelain)" ]; then
+  echo "[agent-review] review worktree is not clean: $REVIEW_PATH" >&2
+  exit 1
+fi
+
+DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+"$DOTFILES_ROOT/scripts/rex-window" --session "review-pr-$PR_NUM" \
+  --tab "$OWNER-$REPO--review-pr-$PR_NUM" --cwd "$REVIEW_PATH" \
+  -- "$DOTFILES_ROOT/config/gh-dash/pr-review-agent" \
+    "$REPO_PATH" "$REVIEW_PATH" "$REVIEW_BRANCH" "$HEAD_SHA" "$PR_URL"

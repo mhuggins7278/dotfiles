@@ -11,9 +11,10 @@ base. Reuse existing delivery lanes when possible.
    context, acceptance criteria, absolute worktree path when known, owned files,
    interfaces, dependencies, focused checks, and a no-commit implementation
    boundary. Pass requested skills through rather than copying their procedures.
-3. Use repository-relative paths inside the task, and preserve supplied absolute
-   attachment paths. For cross-repository tasks, make one lane per repository
-   with the shared context and ownership boundary.
+3. Preserve supplied absolute attachment and repository paths. A coherent task
+   may span repositories in one worker session. Prepare a Git worktree per
+   repository only when isolation is needed, and give the worker every path and
+   ownership boundary; another repository does not require another worker.
 4. Consult `workmux add --help`, then launch in the background, for example:
 
    ```bash

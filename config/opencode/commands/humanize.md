@@ -11,4 +11,5 @@ Apply the `humanize` skill to `$ARGUMENTS`.
   overwrite it unless the user explicitly asks you to edit the file.
 - Treat a separately supplied writing sample as voice guidance, not source
   content.
-- Return the skill's draft rewrite, brief still-AI audit, and final rewrite.
+- Follow the skill's output policy: final rewrite only by default; include
+  intermediate material only when requested or a meaningful concern needs it.

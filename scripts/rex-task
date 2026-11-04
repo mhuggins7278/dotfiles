@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Create a Worktrunk worktree and launch OpenCode in a Rex task tab.
+
+Usage:
+  rex-task --ticket NUMBER --repo PATH --branch NAME --base REF --prompt-file PATH
+
+Optional session flags create/reuse an OpenCode session with the requested
+primary agent, submit the prompt once through the OpenCode API, and open that
+session in the Rex tab.
+
+The Rex session is named issue-NUMBER and reused across repositories/tasks.
+The Rex tab is named REPOSITORY--BRANCH and is not duplicated if it already
+exists. Worktree setup runs through the configured Worktrunk hooks.
+EOF
+}
+
+die() {
+  printf 'rex-task: %s\n' "$1" >&2
+  exit 2
+}
+
+ticket=''
+repo=''
+branch=''
+base=''
+prompt_file=''
+session_agent=''
+session_title=''
+rex_session=''
+allow_dirty_session=false
+
+while (($#)); do
+  case "$1" in
+    --ticket) (($# >= 2)) || die "--ticket requires a value"; ticket="$2"; shift 2 ;;
+    --repo) (($# >= 2)) || die "--repo requires a value"; repo="$2"; shift 2 ;;
+    --branch) (($# >= 2)) || die "--branch requires a value"; branch="$2"; shift 2 ;;
+    --base) (($# >= 2)) || die "--base requires a value"; base="$2"; shift 2 ;;
+    --prompt-file) (($# >= 2)) || die "--prompt-file requires a value"; prompt_file="$2"; shift 2 ;;
+    --session-agent) (($# >= 2)) || die "--session-agent requires a value"; session_agent="$2"; shift 2 ;;
+    --session-title) (($# >= 2)) || die "--session-title requires a value"; session_title="$2"; shift 2 ;;
+    --rex-session) (($# >= 2)) || die "--rex-session requires a value"; rex_session="$2"; shift 2 ;;
+    --allow-dirty-session) allow_dirty_session=true; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown argument: $1 (use --help)" ;;
+  esac
+done
+
+[[ "$ticket" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]] || die "--ticket must be a non-empty ticket identifier"
+[[ -n "$repo" ]] || die "--repo is required"
+[[ -n "$branch" ]] || die "--branch is required"
+[[ -n "$base" ]] || die "--base is required"
+[[ -n "$prompt_file" && -f "$prompt_file" ]] || die "--prompt-file must name an existing file"
+if [[ -n "$session_agent" && -z "$session_title" ]]; then
+  die "--session-title is required with --session-agent"
+fi
+
+for command_name in wt jq; do
+  command -v "$command_name" >/dev/null 2>&1 || die "required command not found: $command_name"
+done
+
+repo_path=$(cd "$repo" && pwd -P) || die "repository directory not found: $repo"
+git -C "$repo_path" rev-parse --show-toplevel >/dev/null 2>&1 || die "not a Git worktree: $repo_path"
+prompt=$(<"$prompt_file")
+[[ -n "$prompt" ]] || die "prompt file is empty: $prompt_file"
+
+# Reuse a worktree for this branch; otherwise create it from the explicit base.
+worktree_path=$(wt -C "$repo_path" list --format=json |
+  jq -er --arg branch "$branch" \
+    '.items[] | select(.branch == $branch and .worktree != null) | .worktree.path' \
+    | head -n 1 || true)
+
+if [[ -z "$worktree_path" ]]; then
+  local_branch_exists=$(git -C "$repo_path" show-ref --verify --quiet "refs/heads/$branch" && printf yes || true)
+  remote_branch_refs=$(git -C "$repo_path" for-each-ref \
+    --format='%(refname)' "refs/remotes/*/$branch")
+  if [[ "$local_branch_exists" == yes ]]; then
+    receipt=$(wt -C "$repo_path" switch "$branch" --no-cd --format=json)
+  elif [[ -n "$remote_branch_refs" ]]; then
+    remote_branch_count=$(wc -l <<<"$remote_branch_refs" | tr -d ' ')
+    [[ "$remote_branch_count" == 1 ]] || die "multiple remotes have a branch named $branch; resolve it explicitly"
+    remote_base=${remote_branch_refs#refs/remotes/}
+    receipt=$(wt -C "$repo_path" switch --create "$branch" --base "$remote_base" --no-cd --format=json)
+  else
+    receipt=$(wt -C "$repo_path" switch --create "$branch" --base "$base" --no-cd --format=json)
+  fi
+  worktree_path=$(jq -er '.worktree_path // .worktree.path // .path' <<<"$receipt") || {
+    printf 'rex-task: could not read worktree path from Worktrunk result:\n%s\n' "$receipt" >&2
+    exit 1
+  }
+fi
+
+[[ -d "$worktree_path" ]] || die "Worktrunk returned a missing worktree path: $worktree_path"
+actual_branch=$(git -C "$worktree_path" branch --show-current)
+[[ "$actual_branch" == "$branch" ]] || die "expected branch $branch at $worktree_path, found $actual_branch"
+
+repo_name=${repo_path##*/}
+session_label=${rex_session:-issue-$ticket}
+window_label="$repo_name--$branch"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ -n "$session_agent" ]]; then
+  session_args=(start \
+    --title "$session_title" --directory "$worktree_path" \
+    --agent "$session_agent" --prompt-file "$prompt_file")
+  if [[ "$allow_dirty_session" == true ]]; then
+    session_args+=(--allow-dirty)
+  fi
+  session_id=$("$SCRIPT_DIR/opencode-session" "${session_args[@]}" | awk 'NR == 1 {print $1}')
+  [[ -n "$session_id" ]] || die "OpenCode session helper returned no session ID"
+  "$SCRIPT_DIR/rex-window" --session "$session_label" --tab "$window_label" \
+    --cwd "$worktree_path" -- opencode --session "$session_id"
+  printf 'OpenCode session: %s (%s)\n' "$session_title" "$session_id"
+  printf 'Worktree: %s\nBranch: %s (requested base: %s)\n' \
+    "$worktree_path" "$branch" "$base"
+  exit 0
+fi
+
+"$SCRIPT_DIR/rex-window" --session "$session_label" --tab "$window_label" \
+  --cwd "$worktree_path" -- opencode --prompt "$prompt"
+printf 'Worktree: %s\nBranch: %s (requested base: %s)\n' \
+  "$worktree_path" "$branch" "$base"

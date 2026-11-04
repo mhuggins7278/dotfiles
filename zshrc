@@ -205,3 +205,5 @@ if [[ ! -f "$_zoxide_cache" ]] || [[ /opt/homebrew/bin/zoxide -nt "$_zoxide_cach
   zoxide init zsh > "$_zoxide_cache"
 fi
 source "$_zoxide_cache"
+
+if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi

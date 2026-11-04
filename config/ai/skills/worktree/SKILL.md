@@ -1,8 +1,9 @@
 ---
 name: worktree
-description: Compatibility entry point for dispatch-only Workmux tasks. Use workmux for the procedure.
+description: Dispatch independent implementation tasks into Rex tabs backed by Worktrunk worktrees. Use when the user asks to fan out ticket or epic work; use Workmux when tmux is requested.
 disable-model-invocation: true
 ---
 
-Load [workmux](../workmux/SKILL.md) and its dispatch reference for the user's
-request. End after reporting the launched lanes unless monitoring was requested.
+Load [rex-worktrunk](../rex-worktrunk/SKILL.md) for Rex-based worktree dispatch.
+Use [workmux](../workmux/SKILL.md) only when the user requests tmux/Workmux.
+End after reporting launched lanes unless monitoring was requested.

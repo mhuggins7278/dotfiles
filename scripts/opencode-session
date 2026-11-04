@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+die() {
+  printf 'opencode-session: %s\n' "$1" >&2
+  exit 2
+}
+
+usage() {
+  cat <<'EOF'
+Manage a named OpenCode issue session.
+
+Usage:
+  opencode-session start --title TITLE --directory PATH --agent ID --prompt-file PATH
+  opencode-session prompt SESSION_ID --prompt-file PATH
+  opencode-session wait SESSION_ID
+  opencode-session messages SESSION_ID
+  opencode-session list --search TEXT
+EOF
+}
+
+command_name=${1:-}
+[[ -n "$command_name" ]] || { usage >&2; exit 2; }
+shift
+
+case "$command_name" in
+  start) ;;
+  prompt)
+    session_id=${1:-}
+    shift || true
+    [[ -n "$session_id" ]] || die "prompt requires a session ID"
+    [[ ${1:-} == --prompt-file && -n ${2:-} && -f ${2:-} ]] || die \
+      "prompt requires --prompt-file PATH"
+    prompt=$(<"$2")
+    [[ -n "$prompt" ]] || die "prompt file is empty"
+    prompt_body=$(jq -cn --arg text "$prompt" '{text:$text}')
+    receipt=$(opencode api post "/api/session/$session_id/prompt" \
+      --data "$prompt_body") || die "failed to send follow-up to $session_id"
+    jq -e '.data.id and .data.sessionID == $session_id' \
+      --arg session_id "$session_id" <<<"$receipt" >/dev/null || die \
+      "session $session_id prompt admission returned an unexpected response"
+    printf '%s prompt accepted\n' "$session_id"
+    exit 0
+    ;;
+  wait)
+    session_id=${1:-}
+    [[ -n "$session_id" ]] || die "wait requires a session ID"
+    opencode api post "/api/experimental/session/$session_id/wait"
+    printf '%s idle\n' "$session_id"
+    exit 0
+    ;;
+  messages)
+    session_id=${1:-}
+    [[ -n "$session_id" ]] || die "messages requires a session ID"
+    opencode api get "/api/session/$session_id/message?order=desc&limit=100"
+    exit 0
+    ;;
+  list)
+    [[ ${1:-} == --search && -n ${2:-} ]] || die "list requires --search TEXT"
+    encoded_search=$(jq -rn --arg search "$2" '$search | @uri')
+    items='[]'
+    cursor=''
+    previous_cursor=''
+    page_count=0
+    while :; do
+      route="/api/session?search=$encoded_search&limit=100"
+      if [[ -n "$cursor" ]]; then
+        [[ "$cursor" != "$previous_cursor" ]] || die "OpenCode session cursor did not advance"
+        encoded_cursor=$(jq -rn --arg cursor "$cursor" '$cursor | @uri')
+        route+="&cursor=$encoded_cursor"
+      fi
+      sessions=$(opencode api get "$route") || die "failed to query OpenCode sessions"
+      page=$(jq -ce '.data // []' <<<"$sessions") || die "could not parse OpenCode sessions"
+      items=$(jq -cn --argjson before "$items" --argjson page "$page" '$before + $page')
+      previous_cursor=$cursor
+      cursor=$(jq -r '.cursor.next // empty' <<<"$sessions")
+      [[ -n "$cursor" ]] || break
+      (( page_count += 1 ))
+      (( page_count < 100 )) || die "OpenCode session search exceeded 100 pages"
+    done
+    jq -cn --argjson data "$items" '{data:$data,cursor:{next:null,previous:null}}'
+    exit 0
+    ;;
+  -h|--help) usage; exit 0 ;;
+  *) die "unknown command: $command_name" ;;
+esac
+
+title=''
+directory=''
+agent=''
+prompt_file=''
+allow_dirty=false
+while (($#)); do
+  case "$1" in
+    --title) (($# >= 2)) || die "--title requires a value"; title="$2"; shift 2 ;;
+    --directory) (($# >= 2)) || die "--directory requires a value"; directory="$2"; shift 2 ;;
+    --agent) (($# >= 2)) || die "--agent requires a value"; agent="$2"; shift 2 ;;
+    --prompt-file) (($# >= 2)) || die "--prompt-file requires a value"; prompt_file="$2"; shift 2 ;;
+    --allow-dirty) allow_dirty=true; shift ;;
+    *) die "unknown argument: $1" ;;
+  esac
+done
+
+[[ -n "$title" ]] || die "--title is required"
+[[ -d "$directory" ]] || die "--directory must name an existing directory"
+directory=$(cd "$directory" && pwd -P)
+[[ -n "$agent" ]] || die "--agent is required"
+[[ -n "$prompt_file" && -f "$prompt_file" ]] || die "--prompt-file must name an existing file"
+prompt=$(<"$prompt_file")
+[[ -n "$prompt" ]] || die "prompt file is empty"
+
+matches='[]'
+cursor=''
+previous_cursor=''
+page_count=0
+while :; do
+  encoded_search=$(jq -rn --arg title "$title" '$title | @uri')
+  route="/api/session?search=$encoded_search&limit=100"
+  if [[ -n "$cursor" ]]; then
+    [[ "$cursor" != "$previous_cursor" ]] || die "OpenCode session cursor did not advance"
+    encoded_cursor=$(jq -rn --arg cursor "$cursor" '$cursor | @uri')
+    route+="&cursor=$encoded_cursor"
+  fi
+  sessions=$(opencode api get "$route") || die "failed to query OpenCode sessions"
+  page_matches=$(jq -ce --arg title "$title" --arg directory "$directory" \
+    '[.data[]? | select(.title == $title and .location.directory == $directory) | {id,agent}]' \
+    <<<"$sessions") || die \
+    "could not parse OpenCode sessions"
+  matches=$(jq -cn --argjson before "$matches" \
+    --argjson page "$page_matches" '$before + $page')
+  previous_cursor=$cursor
+  cursor=$(jq -r '.cursor.next // empty' <<<"$sessions")
+  [[ -n "$cursor" ]] || break
+  (( page_count += 1 ))
+  (( page_count < 100 )) || die "OpenCode session search exceeded 100 pages"
+done
+
+match_count=$(jq 'length' <<<"$matches")
+
+if (( match_count > 1 )); then
+  die "multiple matching sessions for '$title' at $directory; resolve them explicitly"
+fi
+if (( match_count == 1 )); then
+  session_id=$(jq -er '.[0].id' <<<"$matches")
+  existing_agent=$(jq -er '.[0].agent' <<<"$matches")
+  [[ "$existing_agent" == "$agent" ]] || die \
+    "matching session $session_id uses agent $existing_agent, not $agent"
+  printf '%s reused\n' "$session_id"
+  exit 0
+fi
+
+if [[ "$allow_dirty" != true ]] \
+  && git -C "$directory" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+  && [[ -n "$(git -C "$directory" status --porcelain)" ]]; then
+  die "worktree $directory is dirty and has no matching OpenCode session; preserve it and reconcile explicitly"
+fi
+
+create_body=$(jq -cn --arg title "$title" --arg agent "$agent" \
+  --arg directory "$directory" \
+  '{title:$title,agent:$agent,location:{directory:$directory}}')
+created=$(opencode api post /api/session --data "$create_body") || \
+  die "failed to create OpenCode session '$title'"
+session_id=$(jq -er '.data.id' <<<"$created") || die \
+  "created session response did not contain an ID: $created"
+
+prompt_body=$(jq -cn --arg text "$prompt" '{text:$text}')
+prompt_receipt=$(opencode api post "/api/session/$session_id/prompt" \
+  --data "$prompt_body") || {
+  printf 'opencode-session: session %s was created but prompt admission failed; preserve and inspect it\n' \
+    "$session_id" >&2
+  exit 1
+}
+jq -e '.data.id and .data.sessionID == $session_id' \
+  --arg session_id "$session_id" <<<"$prompt_receipt" >/dev/null || die \
+  "session $session_id prompt admission returned an unexpected response"
+
+printf '%s created\n' "$session_id"

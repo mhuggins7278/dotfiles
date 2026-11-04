@@ -18,9 +18,13 @@ source of truth; daily-note sections are its planning view.
   today's linked tasks unless the user asks for a vault-wide result.
 - **Prioritization or recommendation**: use `exec-assistant`; do not mutate
   notes from that skill without loading this one first.
-- **Morning startup, end-of-day review, meeting transcripts, weekly summaries,
-  or broad cleanup**: tell the user to open a session in
-  `~/github/mhuggins7278/notes`; its `CLAUDE.md` owns that orchestration.
+- **Morning brief, meeting processing, or timecard**: use `morning`,
+  `meeting-notes`, or `timecard` respectively. A status flag alone is not a
+  request to fetch transcripts or create notes.
+- **End-of-day review, other weekly summaries, or broad vault cleanup**: load the
+  notes vault's `AGENTS.md` and applicable `CLAUDE.md` workflow explicitly. Use
+  `~/github/mhuggins7278/notes` as the repository path; a separate session is only
+  needed when its project-specific tools or independent control require it.
 
 ## Capture workflow
 

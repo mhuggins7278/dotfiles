@@ -118,87 +118,26 @@
     - links
     - workmux
 
-- name: Find shared agent skills
-  find:
-    paths: "{{ '~/.dotfiles/config/ai/skills' | expanduser }}"
-    patterns: SKILL.md
-    file_type: file
-    recurse: true
-  register: shared_agent_skills
+- name: Reconcile shared skill links with reversible conflict backups
+  command:
+    argv: >-
+      {{ [ansible_playbook_python,
+          ('~/.dotfiles/scripts/sync-agent-skills.py' | expanduser),
+          ('--check' if ansible_check_mode else '--apply')]
+         + (['--backup-conflicts']
+            if (agent_skills_backup_conflicts | default(false) | bool) else []) }}
+  check_mode: false
+  register: agent_skills_sync
+  changed_when: (agent_skills_sync.stdout | from_json).changed | bool
   tags:
     - links
     - codex
     - skills
 
-- name: Ensure shared skill discovery directories exist
-  file:
-    path: "{{ item | expanduser }}"
-    state: directory
-  loop:
-    - "~/.agents/skills"
-    - "~/.claude/skills"
+- name: Report skill link plan and backup locations
+  debug:
+    var: agent_skills_sync.stdout
   tags:
     - links
     - codex
-    - skills
-
-- name: Find legacy skill links in the shared agent skills directory
-  find:
-    paths: "{{ '~/.agents/skills' | expanduser }}"
-    file_type: link
-    recurse: false
-  register: legacy_agent_skill_links
-  tags:
-    - links
-    - codex
-    - skills
-
-- name: Inspect shared agent skill links
-  stat:
-    path: "{{ item.path }}"
-    follow: false
-  loop: "{{ legacy_agent_skill_links.files }}"
-  register: shared_agent_skill_link_stats
-  tags:
-    - links
-    - codex
-    - skills
-
-- name: Remove legacy OpenCode skill links from the shared agent directory
-  file:
-    path: "{{ item.item.path }}"
-    state: absent
-  loop: "{{ shared_agent_skill_link_stats.results }}"
-  when:
-    - item.stat.islnk | default(false)
-    - item.stat.lnk_source is defined
-    - "'/config/opencode/skills/' in item.stat.lnk_source"
-  tags:
-    - links
-    - codex
-    - skills
-
-- name: Link shared skills for all compatible agents
-  file:
-    src: "{{ item.path | dirname }}"
-    dest: >-
-      {{ ('~/.agents/skills/' ~ (item.path | dirname | basename)) | expanduser }}
-    state: link
-    force: false
-  loop: "{{ shared_agent_skills.files }}"
-  tags:
-    - links
-    - codex
-    - skills
-
-- name: Link shared skills for Claude without replacing installed directories
-  file:
-    src: "{{ item.path | dirname }}"
-    dest: >-
-      {{ ('~/.claude/skills/' ~ (item.path | dirname | basename)) | expanduser }}
-    state: link
-    force: false
-  loop: "{{ shared_agent_skills.files }}"
-  tags:
-    - links
     - skills

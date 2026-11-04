@@ -58,21 +58,12 @@ keybindings:
       command: >
         ~/.dotfiles/config/gh-dash/agent-fix
         {{.IssueNumber}} {{.RepoName}} hex:{{printf "%x" .RepoPath}}
-    - key: B
-      command: >
-        tmux display-popup -d {{.RepoPath}} -w 65 -h 10 -E 'ghprb {{.IssueNumber}}'
-    - key: e
-      command: >
-        tmux new-window -c {{.RepoPath}} 'nvim -c ":silent Octo issue edit {{.IssueNumber}}"'
-    - key: i
-      command: >
-        tmux display-popup -d {{.RepoPath}} -w 80% -h 90% -E 'nvim -c ":silent Octo issue create"'
   prs:
     - key: O
       name: Plannotator review
       command: >
-        tmux new-window -c {{.RepoPath}}
-        'plannotator review "$(gh pr view {{.PrNumber}} -R {{.RepoName}} --json url --jq .url)"'
+        ~/.dotfiles/config/gh-dash/pr-plan-review
+        {{.PrNumber}} {{.RepoName}} hex:{{printf "%x" .RepoPath}}
     - key: C
       name: agent review
       command: >

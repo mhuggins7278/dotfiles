@@ -54,13 +54,15 @@ prepared title and body; otherwise use the normal create/update flow below.
 
 ## Issue links
 
-Put one closing reference per associated issue in the PR description, outside
-code fences:
+For every issue this PR fixes, put a closing reference in the PR description,
+outside code fences. Use `Fixes #<issue-number>` for issues in this repository;
+use `Fixes <owner>/<repository>#<number>` for issues in another repository. Do
+not use a closing reference for issues that are only related to the PR:
 
 ```text
 ## Linked issues
 
-Fixes #<same-repository-number>
+Fixes #<issue-number>
 Fixes <owner>/<repository>#<number>
 ```
 

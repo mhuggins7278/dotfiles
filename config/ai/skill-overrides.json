@@ -1,0 +1,54 @@
+{
+  "overrides": {
+    "daily-notes": {
+      "source": "config/ai/skills/daily-notes/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/daily-notes/SKILL.md"],
+      "reason": "Managed notes workflow owns vault capture and task-state changes."
+    },
+    "exec-assistant": {
+      "source": "config/ai/skills/exec-assistant/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/exec-assistant/SKILL.md"],
+      "reason": "Managed advisory workflow delegates note mutation to daily-notes."
+    },
+    "meeting-notes": {
+      "source": "config/ai/skills/meeting-notes/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/meeting-notes/SKILL.md"],
+      "reason": "Managed routing requires an explicit meeting-processing request."
+    },
+    "morning": {
+      "source": "config/ai/skills/morning/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/morning/SKILL.md"],
+      "reason": "Managed routing limits morning brief generation to explicit requests."
+    },
+    "pdf": {
+      "source": "config/ai/skills/pdf/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/pdf/SKILL.md"],
+      "reason": "Managed routing prefers a parser for simple reading and defers specialist operations."
+    },
+    "plannotator-annotate": {
+      "source": "config/ai/skills/plannotator-annotate/SKILL.md",
+      "shadowed": ["~/.agents/skills/plannotator-annotate/SKILL.md", "~/.claude/skills/plannotator-annotate/SKILL.md"],
+      "reason": "Managed explicit launcher supersedes installer-owned copies; archive conflicts outside discovery when syncing."
+    },
+    "plannotator-last": {
+      "source": "config/ai/skills/plannotator-last/SKILL.md",
+      "shadowed": ["~/.agents/skills/plannotator-last/SKILL.md", "~/.claude/skills/plannotator-last/SKILL.md"],
+      "reason": "Managed explicit launcher supersedes installer-owned copies; archive conflicts outside discovery when syncing."
+    },
+    "plannotator-review": {
+      "source": "config/ai/skills/plannotator-review/SKILL.md",
+      "shadowed": ["~/.agents/skills/plannotator-review/SKILL.md", "~/.claude/skills/plannotator-review/SKILL.md"],
+      "reason": "Managed explicit launcher supersedes installer-owned copies; archive conflicts outside discovery when syncing."
+    },
+    "pptx": {
+      "source": "config/ai/skills/pptx/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/pptx/SKILL.md"],
+      "reason": "Managed routing distinguishes extraction from specialist PowerPoint authoring."
+    },
+    "timecard": {
+      "source": "config/ai/skills/timecard/SKILL.md",
+      "shadowed": ["~/.claude/skills/synced/a3f2adaf-9323-4566-91c6-32ced0404d12_6c137a75-19b7-4a79-b5e9-c0467267e36e/timecard/SKILL.md"],
+      "reason": "Managed workflow requires explicit estimation requests and never submits to Workday."
+    }
+  }
+}

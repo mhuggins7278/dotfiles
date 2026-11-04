@@ -1,5 +1,5 @@
 ---
-description: Implement an issue or epic and prepare its local-review handoff
+description: Implement a leaf issue or coordinate a parent issue tree through review handoff
 model: openai/gpt-6-luna-fast#high
 subagent: false
 ---

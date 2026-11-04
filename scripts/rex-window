@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Open a command in a named Rex tab, creating the named session if needed.
+
+Usage:
+  rex-window --session LABEL --tab LABEL --cwd PATH -- COMMAND [ARG...]
+
+The command is not passed through a shell. Existing matching tabs are reused.
+EOF
+}
+
+die() {
+  printf 'rex-window: %s\n' "$1" >&2
+  exit 2
+}
+
+session_label=''
+tab_label=''
+cwd=''
+while (($#)); do
+  case "$1" in
+    --session) (($# >= 2)) || die "--session requires a value"; session_label="$2"; shift 2 ;;
+    --tab) (($# >= 2)) || die "--tab requires a value"; tab_label="$2"; shift 2 ;;
+    --cwd) (($# >= 2)) || die "--cwd requires a value"; cwd="$2"; shift 2 ;;
+    --) shift; break ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "unknown argument: $1 (use --help)" ;;
+  esac
+done
+
+[[ -n "$session_label" ]] || die "--session is required"
+[[ -n "$tab_label" ]] || die "--tab is required"
+[[ -d "$cwd" ]] || die "--cwd must name an existing directory"
+(( $# > 0 )) || die "a command is required after --"
+
+for command_name in rex jq; do
+  command -v "$command_name" >/dev/null 2>&1 || die "required command not found: $command_name"
+done
+command -v "$1" >/dev/null 2>&1 || die "command not found: $1"
+cwd=$(cd "$cwd" && pwd -P)
+
+focus_session() {
+  local session_id="$1" window_id="$2" client_id='' clients candidates count
+
+  if [[ -n "${REX_CLIENT:-}" ]]; then
+    client_id="$REX_CLIENT"
+  else
+    clients=$(rex client ls --json) || return 0
+    if [[ -n "${REX_SESSION:-}" ]]; then
+      candidates=$(jq -c --arg current "$REX_SESSION" \
+        '[.clients[] | select(.connection_state == "connected" and .info.kind == "app" and ((.session_ids // []) | index($current))) | .client_id]' \
+        <<<"$clients")
+      count=$(jq 'length' <<<"$candidates")
+      if (( count == 1 )); then
+        client_id=$(jq -r '.[0]' <<<"$candidates")
+      fi
+    fi
+
+    if [[ -z "$client_id" ]]; then
+      candidates=$(jq -c \
+        '[.clients[] | select(.connection_state == "connected" and .info.kind == "app") | .client_id]' \
+        <<<"$clients")
+      count=$(jq 'length' <<<"$candidates")
+      if (( count == 1 )); then
+        client_id=$(jq -r '.[0]' <<<"$candidates")
+      fi
+    fi
+  fi
+
+  if [[ -z "$client_id" ]]; then
+    printf 'Rex session created but not focused: no unambiguous connected app client\n' >&2
+    return 0
+  fi
+
+  rex -C "$client_id" "do" session.select \
+    session_id="$session_id" window_id="$window_id" >/dev/null
+}
+
+sessions=$(rex ls --json | jq -c --arg label "$session_label" \
+  '[.sessions[] | select(.label == $label)]')
+session_count=$(jq 'length' <<<"$sessions")
+(( session_count <= 1 )) || die "multiple Rex sessions are named $session_label"
+
+if (( session_count == 1 )); then
+  session_id=$(jq -er '.[0].session_id' <<<"$sessions")
+else
+  # Make the requested command the first tab in a new session. An empty
+  # "Coordinator" tab is unnecessary for a single task or PR review.
+  receipt=$(rex new "$session_label" --cwd "$cwd" --window "$tab_label" \
+    --json -- "$@")
+  session_id=$(jq -er '.session_id' <<<"$receipt")
+  session_state=$(rex session inspect "$session_id" --json)
+  window_id=$(jq -er --arg label "$tab_label" \
+    '[.windows[]? | select(.label == $label)][0].window_id' <<<"$session_state")
+  block_id=$(jq -er --arg window_id "$window_id" \
+    '.windows[] | select(.window_id == $window_id) | .focused_block_id' \
+    <<<"$session_state")
+  focus_session "$session_id" "$window_id"
+  printf 'Rex session: %s (%s)\nRex tab: %s (%s)\nRex block: %s\n' \
+    "$session_label" "$session_id" "$tab_label" "$window_id" "$block_id"
+  exit 0
+fi
+
+session_state=$(rex session inspect "$session_id" --json)
+windows=$(jq -c --arg label "$tab_label" \
+  '[.windows[]? | select(.label == $label)]' <<<"$session_state")
+window_count=$(jq 'length' <<<"$windows")
+(( window_count <= 1 )) || die "multiple tabs are named $tab_label in $session_label"
+
+if (( window_count == 1 )); then
+  window_id=$(jq -er '.[0].window_id' <<<"$windows")
+  focus_session "$session_id" "$window_id"
+  printf 'Rex session: %s (%s)\nRex tab already exists: %s (%s)\n' \
+    "$session_label" "$session_id" "$tab_label" "$window_id"
+  exit 0
+fi
+
+receipt=$(rex window new -s "$session_id" "$tab_label" --cwd "$cwd" \
+  --json -- "$@")
+window_id=$(jq -er '.window_id' <<<"$receipt")
+block_id=$(jq -er '.block_ids[0]' <<<"$receipt")
+focus_session "$session_id" "$window_id"
+printf 'Rex session: %s (%s)\nRex tab: %s (%s)\nRex block: %s\n' \
+  "$session_label" "$session_id" "$tab_label" "$window_id" "$block_id"

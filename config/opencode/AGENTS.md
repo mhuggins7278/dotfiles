@@ -2,7 +2,7 @@
 
 OpenCode V2 loads this global `AGENTS.md`. The shared section below mirrors
 `config/ai/global-policy.md`; `scripts/audit-skills.py` checks alignment. Keep
-it inline: V2 does not load the `instructions` configuration field.
+one loaded copy: do not also add that mirrored policy to configured instructions.
 
 ## Universal Contract
 
@@ -34,10 +34,12 @@ it inline: V2 does not load the `instructions` configuration field.
 - Use the smallest applicable workflow. Do not read every project document,
   run every available check, or delegate merely to follow a ritual.
 - Do not assign GitHub issues to the user unless explicitly asked.
-- Use Workmux (`workmux`) for worktree, tmux, and agent-process isolation. Use
-  available native subagents for explicitly requested delegation that does not
-  need a separate branch; otherwise work in the main session. Do not use
-  Worktrunk (`wt`) for new agent workflows or call `git worktree` directly.
+- Keep one main session per outcome across authorized repositories. Use native
+  subagents for useful bounded work, not automatically per repository or ticket.
+  Separate sessions are optional for independent control or project-specific
+  configuration. For branch/filesystem isolation use Worktrunk (`wt`), with Rex
+  for separate terminal sessions; use tmux/Workmux only when requested. Do not
+  call `git worktree` directly.
 - When syncing a working-branch worktree with main, default to rebasing the
   working branch onto main so branch changes stay at the head. Use merge
   instead when the branch is shared or deployed and a rebase would require a
@@ -58,11 +60,20 @@ from that guidance rather than treating it as a mandatory sequence.
 
 For issue/spec/epic implementation use the shared `workon` skill in the main
 session; `/workon` is an OpenCode shortcut. Use `code-review` for reviews without
-requiring a named agent. Use `workmux` for lifecycle and explicitly requested
-parallel lanes; its status tracks activity, not verified completion.
+requiring a named agent. Use `rex-worktrunk` for Rex-based parallel lanes and
+`workmux` when tmux/Workmux is requested; either tool's activity status is not
+verified completion.
 
 ## OpenCode
 
+- Prefer native tools for straightforward file work. For ad-hoc tool orchestration
+  or result processing, prefer JavaScript Code Mode (`execute`) over Python.
+  Code Mode reaches only its currently advertised catalog tools and `fetch`;
+  it has no direct filesystem access or imports. Use normal tools or shell for
+  host filesystem/process work.
+- For necessary ad-hoc host scripts, prefer project-native tooling or Node/Bun
+  rather than defaulting to Python; preserve established Python scripts/tests
+  and use Python for genuinely Python-specific tasks.
 - Use OpenCode's tool and skill interfaces to select specialized workflows;
   their metadata is the current source of truth for available capabilities.
 - When creating or changing agent-facing instructions, skills, commands, or

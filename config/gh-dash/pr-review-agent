@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Run a read-only PR review and remove its clean, pinned review worktree.
+
+set -uo pipefail
+
+if [ "$#" -ne 5 ]; then
+  echo "Usage: pr-review-agent <repo_path> <worktree_path> <branch> <head_sha> <pr_url>" >&2
+  exit 2
+fi
+
+REPO_PATH="$1"
+REVIEW_PATH="$2"
+REVIEW_BRANCH="$3"
+EXPECTED_SHA="$4"
+PR_URL="$5"
+
+if [[ ! "$REVIEW_BRANCH" =~ ^review-pr-[0-9]+$ ]]; then
+  echo "[pr-review-agent] refusing unexpected review branch: $REVIEW_BRANCH" >&2
+  exit 2
+fi
+if [[ ! "$EXPECTED_SHA" =~ ^[[:xdigit:]]{40}$ ]]; then
+  echo "[pr-review-agent] refusing invalid pinned PR head SHA" >&2
+  exit 2
+fi
+
+opencode --prompt "/review $PR_URL"
+agent_status=$?
+
+retain_review() {
+  printf '[pr-review-agent] retaining review worktree: %s\n' "$1" >&2
+  if [ "$agent_status" -eq 0 ]; then
+    agent_status=1
+  fi
+}
+
+if [ ! -d "$REVIEW_PATH" ]; then
+  retain_review "worktree path no longer exists"
+elif [ "$(git -C "$REVIEW_PATH" branch --show-current 2>/dev/null)" != "$REVIEW_BRANCH" ]; then
+  retain_review "worktree branch changed"
+elif [ "$(git -C "$REVIEW_PATH" rev-parse HEAD 2>/dev/null)" != "$EXPECTED_SHA" ]; then
+  retain_review "worktree no longer matches pinned PR head $EXPECTED_SHA"
+elif [ "$(git -C "$REPO_PATH" config --bool --get \
+  "branch.$REVIEW_BRANCH.opencode-review" 2>/dev/null || true)" != true ]; then
+  retain_review "review branch is not marked as launcher-owned"
+elif [ -n "$(git -C "$REVIEW_PATH" status --porcelain)" ]; then
+  retain_review "worktree has uncommitted changes"
+else
+  if wt -C "$REPO_PATH" remove --force-delete --no-hooks --foreground "$REVIEW_BRANCH"; then
+    printf '[pr-review-agent] removed review worktree and branch %s\n' "$REVIEW_BRANCH"
+  else
+    retain_review "Worktrunk cleanup failed"
+  fi
+fi
+
+exit "$agent_status"

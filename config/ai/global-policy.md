@@ -33,10 +33,12 @@ instructions and direct user instructions take precedence.
 - Use the smallest applicable workflow. Do not read every project document,
   run every available check, or delegate merely to follow a ritual.
 - Do not assign GitHub issues to the user unless explicitly asked.
-- Use Workmux (`workmux`) for worktree, tmux, and agent-process isolation. Use
-  available native subagents for explicitly requested delegation that does not
-  need a separate branch; otherwise work in the main session. Do not use
-  Worktrunk (`wt`) for new agent workflows or call `git worktree` directly.
+- Keep one main session per outcome across authorized repositories. Use native
+  subagents for useful bounded work, not automatically per repository or ticket.
+  Separate sessions are optional for independent control or project-specific
+  configuration. For branch/filesystem isolation use Worktrunk (`wt`), with Rex
+  for separate terminal sessions; use tmux/Workmux only when requested. Do not
+  call `git worktree` directly.
 - When syncing a working-branch worktree with main, default to rebasing the
   working branch onto main so branch changes stay at the head. Use merge
   instead when the branch is shared or deployed and a rebase would require a
@@ -57,5 +59,6 @@ from that guidance rather than treating it as a mandatory sequence.
 
 For issue/spec/epic implementation use the shared `workon` skill in the main
 session; `/workon` is an OpenCode shortcut. Use `code-review` for reviews without
-requiring a named agent. Use `workmux` for lifecycle and explicitly requested
-parallel lanes; its status tracks activity, not verified completion.
+requiring a named agent. Use `rex-worktrunk` for Rex-based parallel lanes and
+`workmux` when tmux/Workmux is requested; either tool's activity status is not
+verified completion.

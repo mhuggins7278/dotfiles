@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agent-fix - Spawn an OpenCode issue lane through Workmux.
+# agent-fix - Spawn an OpenCode issue lane through Rex and Worktrunk.
 # Usage: agent-fix <issue_number> <repo_name> <repo_path>
 
 set -euo pipefail
@@ -35,7 +35,6 @@ report_failure() {
 trap 'report_failure "$?" "$LINENO" "$BASH_COMMAND"' ERR
 
 # gh-dash commands are shell strings, so they pass RepoPath as inert hex.
-# Octo invokes this script with an argument vector and continues to pass it raw.
 if [[ "$REPO_PATH" == hex:* ]]; then
   REPO_PATH_HEX="${REPO_PATH#hex:}"
   if [[ ! "$REPO_PATH_HEX" =~ ^([[:xdigit:]]{2})*$ ]]; then
@@ -43,6 +42,11 @@ if [[ "$REPO_PATH" == hex:* ]]; then
     exit 1
   fi
   REPO_PATH=$(printf '%s' "$REPO_PATH_HEX" | xxd -r -p)
+fi
+if [[ "$REPO_PATH" == \~/* ]]; then
+  REPO_PATH="$HOME/${REPO_PATH:2}"
+elif [[ "$REPO_PATH" == \~ ]]; then
+  REPO_PATH="$HOME"
 fi
 
 if [[ ! "$ISSUE_NUM" =~ ^[0-9]+$ ]]; then
@@ -106,28 +110,46 @@ fi
 # Verify the target before creating local state, then fetch the exact base used
 # for a new issue branch. Existing remote issue branches are fetched explicitly.
 gh issue view "$ISSUE_NUM" -R "$REPO_NAME" --json number --jq .number >/dev/null
+CHILD_COUNT=$(gh api graphql \
+  -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { subIssues(first: 1) { nodes { number } } } } }' \
+  -F owner="$OWNER" -F name="$REPO" -F number="$ISSUE_NUM" \
+  | jq -er '.data.repository.issue.subIssues.nodes | length')
 DEFAULT_BRANCH=$(gh repo view "$REPO_NAME" --json defaultBranchRef \
   --jq .defaultBranchRef.name)
 git -C "$REPO_PATH" fetch "$TARGET_REMOTE" \
   "+refs/heads/$DEFAULT_BRANCH:refs/remotes/$TARGET_REMOTE/$DEFAULT_BRANCH"
 
-REMOTE_BRANCH_EXISTS=false
 if git -C "$REPO_PATH" ls-remote --exit-code --heads "$TARGET_REMOTE" "$BRANCH" \
   >/dev/null 2>&1; then
   git -C "$REPO_PATH" fetch "$TARGET_REMOTE" \
     "+refs/heads/$BRANCH:refs/remotes/$TARGET_REMOTE/$BRANCH"
-  REMOTE_BRANCH_EXISTS=true
 fi
 
-# A remote ref tells Workmux to create the local issue branch from that ref.
-ADD_REF="$BRANCH"
-if [ "$REMOTE_BRANCH_EXISTS" = true ] \
-  && ! git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-  ADD_REF="$TARGET_REMOTE/$BRANCH"
-fi
-
+DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
 trap 'rm -f "$PROMPT_FILE"' EXIT
+if (( CHILD_COUNT > 0 )); then
+  printf '%s\n' \
+    "/workon ${REPO_NAME}#${ISSUE_NUM}" \
+    "Coordinate the complete native child-issue tree rooted at ${REPO_NAME}#${ISSUE_NUM}." \
+    "Load the coordinator skill; this main session owns coordination, integration, verification, and handoff, not project-file implementation." \
+    "Discover all descendants and dependencies, including cross-repository children; do not treat issue-body links as native children." \
+    "Delegate code, tests, documentation, and implementation fixes to ticket-worker using its configured stronger coding model." \
+    "Group tightly coupled changes into one worker task; parallelize independent tasks when interfaces and shared-runtime constraints allow, not one worker per issue or repository mechanically." \
+    "Before dispatch, summarize task ownership, dependencies, and checks; track worker session IDs and verify returned diffs and evidence." \
+    "Separate top-level sessions are optional for independent control or project-specific configuration; load rex-worktrunk only for selected terminal lanes." \
+    "Reuse this prepared root lane; inspect guidance, configuration, and Git state in each additional repository before dispatching edits there." \
+    "Inspect per-repository diffs and checks and cross-repository acceptance; worker idle is not verified completion." \
+    "Preserve existing work; stop at staged, uncommitted human review. No commits, pushes, PRs, issue edits, merges, releases, or deployments." \
+    > "$PROMPT_FILE"
+  "$DOTFILES_ROOT/scripts/rex-task" --ticket "$ISSUE_NUM" --repo "$REPO_PATH" \
+    --branch "$BRANCH" --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
+    --prompt-file "$PROMPT_FILE" --session-agent conductor \
+    --session-title "agent-fix ${REPO_NAME}#${ISSUE_NUM}" \
+    --allow-dirty-session
+  exit 0
+fi
+
 printf '%s\n' \
   "/workon ${REPO_NAME}#${ISSUE_NUM}" \
   "Invoke the workon skill before implementing; load and follow its instructions in this session." \
@@ -135,36 +157,40 @@ printf '%s\n' \
   "End at workon's staged, uncommitted human-review handoff. Commit and PR publication are separate user requests." \
   > "$PROMPT_FILE"
 
-# Reuse live lanes. Reopen closed worktrees through add so --agent applies;
-# open has no agent override. File-only mode refreshes the stored prompt on the
-# existing-worktree path, and issue-agent supplies it once to OpenCode.
-WORKTREE_JSON=$(cd "$REPO_PATH" && workmux list --json)
-WORKTREE_INFO=$(jq -c --arg branch "$BRANCH" \
-  '[.[] | select(.branch == $branch)][0] // empty' <<<"$WORKTREE_JSON") || {
-  status=$?
-  printf '[agent-fix] workmux list output: %s\n' "$WORKTREE_JSON" >&2
-  report_failure "$status" "$LINENO" 'parse workmux list --json'
-}
-
-if [ -n "$WORKTREE_INFO" ]; then
-  WORKTREE_PATH=$(jq -r '.path' <<<"$WORKTREE_INFO")
-  WORKTREE_IS_OPEN=$(jq -r '.is_open' <<<"$WORKTREE_INFO")
-
-  if [ ! -d "$WORKTREE_PATH" ]; then
-    (cd "$REPO_PATH" && workmux remove --keep-branch "$BRANCH")
-  elif [ "$WORKTREE_IS_OPEN" = true ]; then
-    (cd "$REPO_PATH" && workmux send "$BRANCH" --file "$PROMPT_FILE")
-    exit 0
-  else
-    (cd "$REPO_PATH" && workmux add "$BRANCH" \
-      --mode session --agent issue-orchestrator --open-if-exists \
-      --prompt-file "$PROMPT_FILE" --prompt-file-only)
-    exit 0
+if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$REPO_NAME")" == "glg/epiquery-templates" ]]; then
+  # Epiquery bind-mounts the stable checkout into Docker. A Worktrunk lane
+  # would edit a sibling path that the running Epiquery containers do not use.
+  if [[ -f "$REPO_PATH/.git" ]]; then
+    echo "[agent-fix] epiquery-templates must use its stable checkout, not a worktree" >&2
+    exit 1
   fi
+  if [[ -n "$(git -C "$REPO_PATH" status --porcelain)" ]]; then
+    echo "[agent-fix] epiquery-templates checkout is dirty; clean or save its" \
+      "changes before switching branches" >&2
+    exit 1
+  fi
+
+  CURRENT_BRANCH=$(git -C "$REPO_PATH" branch --show-current)
+  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+    if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+      git -C "$REPO_PATH" switch "$BRANCH"
+    elif git -C "$REPO_PATH" show-ref --verify --quiet "refs/remotes/$TARGET_REMOTE/$BRANCH"; then
+      git -C "$REPO_PATH" switch --create "$BRANCH" --track "$TARGET_REMOTE/$BRANCH"
+    else
+      git -C "$REPO_PATH" switch --create "$BRANCH" "$TARGET_REMOTE/$DEFAULT_BRANCH"
+    fi
+  fi
+
+  [[ "$(git -C "$REPO_PATH" branch --show-current)" == "$BRANCH" ]] || {
+    echo "[agent-fix] failed to prepare epiquery-templates branch $BRANCH" >&2
+    exit 1
+  }
+  "$DOTFILES_ROOT/scripts/rex-window" --session "issue-$ISSUE_NUM" \
+    --tab "${REPO##*/}--$BRANCH" --cwd "$REPO_PATH" \
+    -- opencode --prompt "$(<"$PROMPT_FILE")"
+  exit 0
 fi
 
-(cd "$REPO_PATH" && workmux add "$ADD_REF" \
-  --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
-  --mode session \
-  --agent issue-orchestrator \
-  --prompt-file "$PROMPT_FILE")
+"$DOTFILES_ROOT/scripts/rex-task" --ticket "$ISSUE_NUM" --repo "$REPO_PATH" \
+  --branch "$BRANCH" --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
+  --prompt-file "$PROMPT_FILE"

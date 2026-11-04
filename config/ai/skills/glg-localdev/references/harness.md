@@ -41,7 +41,7 @@ command and process identity. Listener CWD alone is insufficient; stale or
 external listeners require explicit inspection before restart. The harness never kills a process it did not
 start and fails on an unrelated port owner.
 
-## Epiquery Worktrees
+## Epiquery Template Checkout
 
 ### Automated validation instance
 
@@ -60,13 +60,14 @@ rejected with `EPIQUERY_VALIDATION_INSTANCE_MISMATCH`; enabled or unknown auth
 settings are rejected with `EPIQUERY_VALIDATION_AUTH_ENABLED`. These guards do
 not change instance security settings or authorize SQL writes.
 
-Mount the selected `glg/epiquery-templates` checkout into both configured local
-Epiquery services. Use the issue's templates checkout/worktree path directly;
-do not switch a shared main checkout to the issue branch:
+Mount the stable `~/github/glg/epiquery-templates` checkout into both configured
+local Epiquery services. Create and switch to the issue branch in this checkout;
+do not create a Worktrunk worktree for template changes. Keeping this path stable
+avoids Docker bind-mount changes between editing and validation:
 
 ```bash
 node "$HARNESS" epiquery ensure \
-  --templates-dir "$TEMPLATES_WORKTREE" \
+  --templates-dir "$HOME/github/glg/epiquery-templates" \
   --compose-root "$HOME/github/glg/streamliner" \
   --pretty
 ```
@@ -149,10 +150,11 @@ after explicit authorization. Use `--summary-only` when rows are unnecessary,
 and do not quote customer or personal data in reports.
 
 To test an application against template changes, ensure Epiquery first using
-the template issue worktree and then ensure the application using its issue
-worktree. Project startup automatically includes the active harness Epiquery
-override. Confirm the reported process root matches the app worktree and include
-the actual caller-level result when its contract changed.
+the stable templates checkout on its issue branch and then ensure the
+application using its issue worktree. Project startup automatically includes
+the active harness Epiquery override. Confirm the reported process root matches
+the app worktree and include the actual caller-level result when its contract
+changed.
 
 ## State And Cleanup
 

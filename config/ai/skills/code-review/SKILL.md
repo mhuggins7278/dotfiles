@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review code changes and pull requests for actionable defects, repository-standard violations, and specification gaps. Use for local code reviews, PR reviews, re-reviews, and explicitly requested GitHub review submissions in OpenCode or Codex.
+description: Review code changes and pull requests for actionable defects, repository-standard violations, and specification gaps. Use for local code reviews, PR reviews, re-reviews, and explicitly requested GitHub review submissions in OpenCode, Claude, or Codex.
 ---
 
 # Code Review
@@ -9,14 +9,19 @@ Use this workflow for the change identified by the user or by `/review`. If no
 target is supplied, review staged and unstaged work separately. Keep the review
 local unless the user explicitly asks to submit it in the current session.
 
-Run the review in the main session using the current harness's tools. No named
-review agent, model override, or subagent registration is required. Do not edit
-the reviewed repository or alter Git state, including staging, switching
-branches, or committing. Run only checks that can preserve that state; report
-checks requiring changes as unverified. Notes capture is separate and requires
-an explicit request. These are workflow constraints, not a permission sandbox.
-Use a separate reviewer only when requested and available; do not describe a
-main-session self-review as independent.
+Ordinary direct reviews run in the main session using the current harness's
+tools; no named agent, model override, or registration is required. For
+parent/conductor implementation, follow
+[coordinator](../coordinator/SKILL.md)'s stronger read-only reviewer routing.
+A user-requested separate reviewer may also use this workflow when available.
+Do not describe main-session self-review as independent.
+
+In either mode, do not edit the reviewed repository or alter Git state, including
+staging, switching branches, or committing. Run only checks that preserve that
+state; report checks requiring changes as unverified. Notes capture is separate
+and requires an explicit request. Delegated review returns findings to the
+coordinator, not fixes or external mutations. These are workflow constraints,
+not a permission sandbox.
 
 ## Review process
 

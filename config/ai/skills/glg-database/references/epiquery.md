@@ -109,9 +109,9 @@ versus replica, locking, and index use.
 
 1. Run the SQL in isolation against a development database and verify values,
    nulls, empty results, cardinality, and expected affected rows.
-2. Load `glg-localdev`, mount the selected templates worktree, and execute the
-   template through its harness. The harness owns embedded-error detection and
-   write authorization.
+2. Load `glg-localdev`, mount the stable templates checkout on its issue
+   branch, and execute the template through its harness. The harness owns
+   embedded-error detection and write authorization.
 3. Review Epi-Screamer output and fix critical findings. Explain any warning
    intentionally retained.
 4. Exercise the actual application caller when its mapping or result contract

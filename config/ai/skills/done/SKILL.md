@@ -11,8 +11,8 @@ and actionable follow-ups to today's daily note. This skill writes only inside
 
 ## 1. Gather context
 
-Run these independent lookups in parallel, using the repository root returned
-by the first command for the other Git commands:
+Resolve the repository root first. Then run independent Git lookups from that
+root alongside the current-date lookup:
 
 ```bash
 date "+%Y-%m-%d %H:%M"
@@ -55,22 +55,16 @@ heading when one clearly matches; do not create a project note automatically.
 
 ## 4. Update today's daily note
 
-Load `daily-notes` before any daily-note mutation. Resolve the path with:
+Load `daily-notes` and follow its path-resolution, task-model, targeted-mutation,
+and verification procedure. If today's note does not exist, skip this step
+without creating it. Otherwise:
 
-```bash
-obsidian daily:path
-obsidian daily:read
-```
-
-If today's note does not exist, skip this step without creating it. Otherwise:
-
-1. Use the daily-notes task model for each clearly actionable user-owned
-   follow-up. Add the resulting task wikilink to the appropriate section with
-   a backlink to this session note.
+1. Capture follow-up tasks only for explicit user commitments or capture
+   requests. Assistant suggestions and exploratory ideas stay in the session
+   summary; unclear intent or ownership is not a new task. Link accepted tasks
+   to this session note using the daily-notes task model.
 2. Add one backlink and the TL;DR under `## Notes`:
    `[[ai-sessions/YYYY/MM/YYYY-MM-DD-HHmm-<session_slug>|OpenCode session — <project or topic>]] — <tldr>`
-3. Read first and make targeted edits. Preserve frontmatter and unrelated
-   content; do not insert raw task checkboxes into task sections.
 
 ## 5. Verify and report
 

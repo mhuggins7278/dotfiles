@@ -58,8 +58,9 @@ into a checklist merely to make the process deterministic.
   matching rule wins; `shell` and `subagent` replace V1 `bash` and `task`.
 - Keep agent files authoritative and concise rather than duplicating a second
   canonical playbook.
-- Put persistent V2 instructions in `AGENTS.md`. The V2 `instructions` config
-  field is accepted but currently does not load its entries.
+- Put scoped persistent guidance in `AGENTS.md`. V2's `instructions` config can
+  load additional files, globs, or URLs after it; do not load the same policy
+  through both mechanisms.
 
 ## Local QA Before Publishing A Skill
 

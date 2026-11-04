@@ -1,6 +1,6 @@
 ---
 name: humanize
-description: Rewrite AI-sounding prose into natural human writing while preserving meaning, facts, structure, and voice. Use when the user asks to humanize, de-AI, naturalize, or make text sound less like AI.
+description: Rewrite AI-sounding prose in the user's natural voice while preserving meaning and facts. Use for an explicit humanizing rewrite; return only the final text unless explanation is requested or a meaningful concern needs flagging.
 ---
 
 # Humanize writing
@@ -18,16 +18,18 @@ detector, or permission to invent supporting detail.
    phrases, and approach to transitions. Do not make the rewrite more polished
    or formal than the sample.
 3. Audit for clusters of the patterns in
-   [the pattern reference](references/patterns.md). Do not rewrite a passage
-   merely because it is grammatical, formal, or polished. Preserve specific
-   details, mixed feelings, genuine asides, dated references, and defensible
+   [the pattern reference](references/patterns.md) as heuristics, not rules that
+   override source fidelity or voice. In particular, its blanket punctuation
+   suggestions do not override the preservation checks below. Do not rewrite
+   a passage merely because it is grammatical, formal, or polished. Preserve
+   specific details, mixed feelings, genuine asides, dated references, and defensible
    first-person choices.
 4. Write a draft rewrite. Preserve the source's coverage and logical structure,
    including paragraph, section, and list order where practical. Do not add
    names, sources, quotes, anecdotes, opinions, or facts that were not supplied.
-5. Ask: "What makes the below so obviously AI generated?" Identify any
-   remaining tells briefly, including a rhythm that is too tidy or a claim that
-   sounds invented.
+5. Review the draft silently for remaining formulaic phrasing, overly tidy
+   rhythm, unsupported claims, and drift from the user's voice. A polished
+   sentence is not by itself evidence that it needs changing.
 6. Revise into the final rewrite. Use simple constructions, concrete language,
    varied sentence lengths, and the appropriate register. For technical,
    legal, encyclopedic, or reference writing, plain and neutral is the human
@@ -37,44 +39,27 @@ detector, or permission to invent supporting detail.
 
 - Preserve the original meaning and level of certainty.
 - Do not turn an unsupported claim into a sourced claim or present speculation
-  as fact. If a source claim is questionable, preserve it and mention the
-  concern in the audit rather than silently repairing it.
+   as fact. If a source claim is questionable, preserve it and mention the
+   concern briefly when it matters rather than silently repairing it.
 - Remove chatbot framing, signposting, filler, generic conclusions, and
   collaborative artifacts unless the source intentionally needs them.
 - Use active voice when it makes the actor clearer, but do not flatten every
   passive construction.
 - Use `is`, `are`, and `has` when they are the natural choice.
-- The final rewrite must contain no em dashes, en dashes, or double hyphens used
-  as dashes. Replace them with a period, comma, colon, parentheses, or a
-  restructured sentence.
-- Prefer straight quotation marks and omit decorative emoji or mechanical
-  boldface unless the user's format specifically requires them.
+- Preserve intentional punctuation, formatting, and quirks that belong to the
+  user's voice. Change mechanical decoration when it gets in the way, not to
+  enforce a universal ban on dashes, quotation styles, or emoji.
 - Read the final aloud mentally. Remove any remaining slogan, symmetrical
   contrast, forced rule of three, synonym cycling, or suspiciously even rhythm.
 
 ## Output
 
-Return these sections unless the user asks for a different format:
-
-### Draft rewrite
-
-The first pass, with the original coverage and structure intact.
-
-### Still-AI audit
-
-One to three brief bullets answering what still sounds generated and what the
-final pass will change. Do not invent evidence or cite a source that was not
-provided.
-
-### Final rewrite
-
-The revised passage. Scan it once more for an em dash (U+2014), an en dash
-(U+2013), and `--` before returning it.
-
-### Changes
-
-Optionally summarize the main edits in one short paragraph. Do not add this
-section when it would merely repeat the audit.
+Return only the final rewrite by default, without a preamble, intermediate
+draft, audit, or change summary. If the user requests drafts, an audit, or an
+explanation, provide the requested material in a useful format and length, not
+a fixed number of sections or bullets. Flag a meaningful factual concern or
+unavoidable ambiguity briefly when needed; do not manufacture a concern to
+justify extra output. Do not invent evidence or cite an unsupplied source.
 
 Do not overwrite a source file during this workflow. If the user names a file,
 read it and return the rewrite in the response. Edit or write a file only when

@@ -18,5 +18,7 @@ prefer vertical behavior slices over speculative abstractions or bulk tests.
 
 Issue/spec/epic delivery uses [workon](../skills/workon/SKILL.md): implement,
 check, stage, and stop for human review. [commit](../skills/commit/SKILL.md)
-and [pr](../skills/pr/SKILL.md) are separate requested actions. For explicitly
-requested parallel work, use [workmux](../skills/workmux/SKILL.md).
+and [pr](../skills/pr/SKILL.md) are separate requested actions. Native subagents
+can handle useful bounded work without terminal lanes. For independent terminal
+lanes, use [rex-worktrunk](../skills/rex-worktrunk/SKILL.md); use
+[workmux](../skills/workmux/SKILL.md) only when tmux/Workmux is requested.

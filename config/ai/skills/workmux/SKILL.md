@@ -1,13 +1,14 @@
 ---
 name: workmux
-description: Manage Workmux worktrees and explicitly requested parallel agent lanes. Use for lifecycle or CLI questions, dispatch, and ongoing multi-lane coordination; ordinary implementation stays in workon.
+description: Manage Workmux worktrees and tmux-based agent lanes when the user requests Workmux or tmux. Use for its lifecycle, CLI, dispatch, or coordination; ordinary implementation stays in workon.
 ---
 
 # Workmux: Isolation and Optional Parallel Work
 
-Use Workmux for branch, filesystem, tmux, and agent-process isolation. It is not
-a required phase of implementation. Consult local `workmux --help` and the
-subcommand's `--help` instead of maintaining a second CLI manual here.
+Use Workmux for branch, filesystem, tmux, and agent-process isolation when the
+user requests that workflow. The default parallel worktree workflow is
+[rex-worktrunk](../rex-worktrunk/SKILL.md). Consult local `workmux --help` and
+the subcommand's `--help` instead of maintaining a second CLI manual here.
 
 ## Choose the requested operation
 
@@ -18,8 +19,9 @@ subcommand's `--help` instead of maintaining a second CLI manual here.
   and track each lane through a verified review handoff.
 - **Ordinary implementation:** use [workon](../workon/SKILL.md).
 
-The `worktree` and `coordinator` skills are compatibility entry points to these
-references, not separate implementations of the workflow.
+The `worktree` entry point routes isolated dispatch to `rex-worktrunk`, and
+explicit tmux requests here. `coordinator` keeps delivery in the main session
+unless independent terminal lanes are useful or requested.
 
 ## Operating boundaries
 
@@ -28,7 +30,7 @@ handle identifies a worktree; cross-project agent commands can use
 `project:handle` to disambiguate. Status values `working`, `waiting`, and `done`
 describe process activity, not accepted or verified work.
 
-For filesystem isolation without an agent, use
+For filesystem isolation without an agent in a tmux workflow, use
 `workmux add <branch> --headless --json`; it provisions but does not launch an
 agent. Worktrees persist until removed. `workmux close` closes the UI but keeps
 the branch and worktree. Check current help before destructive lifecycle actions.
