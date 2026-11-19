@@ -158,26 +158,40 @@ printf '%s\n' \
   > "$PROMPT_FILE"
 
 if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$REPO_NAME")" == "glg/epiquery-templates" ]]; then
-  # Epiquery bind-mounts the stable checkout into Docker. A Worktrunk lane
-  # would edit a sibling path that the running Epiquery containers do not use.
-  if [[ -f "$REPO_PATH/.git" ]]; then
-    echo "[agent-fix] epiquery-templates must use its stable checkout, not a worktree" >&2
-    exit 1
-  fi
-  if [[ -n "$(git -C "$REPO_PATH" status --porcelain)" ]]; then
-    echo "[agent-fix] epiquery-templates checkout is dirty; clean or save its" \
-      "changes before switching branches" >&2
-    exit 1
-  fi
+  # Preserve existing issue work, even in a linked worktree. Only new lanes
+  # default to the stable checkout used by Epiquery's Docker bind mount.
+  WORKTREE_LIST=$(wt -C "$REPO_PATH" list --format=json)
+  EXISTING_WORKTREE=$(jq -er --arg branch "$BRANCH" '
+    [.items[] | select(.branch == $branch and .worktree != null) | .worktree.path]
+    | if length > 1 then error("multiple worktrees use branch " + $branch)
+      else .[0] // "" end' <<<"$WORKTREE_LIST")
 
-  CURRENT_BRANCH=$(git -C "$REPO_PATH" branch --show-current)
-  if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
-    if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-      git -C "$REPO_PATH" switch "$BRANCH"
-    elif git -C "$REPO_PATH" show-ref --verify --quiet "refs/remotes/$TARGET_REMOTE/$BRANCH"; then
-      git -C "$REPO_PATH" switch --create "$BRANCH" --track "$TARGET_REMOTE/$BRANCH"
-    else
-      git -C "$REPO_PATH" switch --create "$BRANCH" "$TARGET_REMOTE/$DEFAULT_BRANCH"
+  if [[ -n "$EXISTING_WORKTREE" ]]; then
+    if [[ ! -d "$EXISTING_WORKTREE" ]]; then
+      echo "[agent-fix] missing worktree path: $EXISTING_WORKTREE" >&2
+      exit 1
+    fi
+    REPO_PATH="$EXISTING_WORKTREE"
+    printf '[agent-fix] reusing %s at %s\n' "$BRANCH" "$REPO_PATH"
+  else
+    if [[ -f "$REPO_PATH/.git" ]]; then
+      echo "[agent-fix] new epiquery-templates lanes require its stable checkout" >&2
+      exit 1
+    fi
+    CURRENT_BRANCH=$(git -C "$REPO_PATH" branch --show-current)
+    if [[ "$CURRENT_BRANCH" != "$BRANCH" ]]; then
+      if [[ -n "$(git -C "$REPO_PATH" status --porcelain)" ]]; then
+        echo "[agent-fix] epiquery-templates checkout is dirty; clean or save its" \
+          "changes before switching branches" >&2
+        exit 1
+      fi
+      if git -C "$REPO_PATH" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+        git -C "$REPO_PATH" switch "$BRANCH"
+      elif git -C "$REPO_PATH" show-ref --verify --quiet "refs/remotes/$TARGET_REMOTE/$BRANCH"; then
+        git -C "$REPO_PATH" switch --create "$BRANCH" --track "$TARGET_REMOTE/$BRANCH"
+      else
+        git -C "$REPO_PATH" switch --create "$BRANCH" "$TARGET_REMOTE/$DEFAULT_BRANCH"
+      fi
     fi
   fi
 
@@ -185,6 +199,9 @@ if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$REPO_NAME")" == "glg/epiquery-templates
     echo "[agent-fix] failed to prepare epiquery-templates branch $BRANCH" >&2
     exit 1
   }
+  printf '%s\n' \
+    "For local Epiquery validation, load glg-localdev and verify the active template mount matches this prepared checkout before querying." \
+    >> "$PROMPT_FILE"
   "$DOTFILES_ROOT/scripts/rex-window" --session "issue-$ISSUE_NUM" \
     --tab "${REPO##*/}--$BRANCH" --cwd "$REPO_PATH" \
     -- opencode --prompt "$(<"$PROMPT_FILE")"

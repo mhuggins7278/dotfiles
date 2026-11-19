@@ -59,6 +59,12 @@ Default GitHub Project: **`glg` project `92` (`Enterprise Integration`)**
 - When using `gh issue create --project`, use the name `"Enterprise Integration"` (not the numeric ID)
 - When using `gh project item-add`, use `92` and `--owner glg`
 
+For issues created for work already underway, including companion issues, set
+the project's Status to `In progress` immediately after adding them and verify
+the resulting status. Adding an issue alone leaves it in `Triage`; that is not
+the completion boundary for active work. Resolve field and option IDs from the
+project's current metadata rather than hard-coding them.
+
 ```bash
 # Add issue to project after creation
 gh project item-add 92 --owner glg --url "$(gh issue view <number> --repo "$REPO" --json url -q .url)"

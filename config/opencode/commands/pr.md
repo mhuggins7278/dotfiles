@@ -1,6 +1,6 @@
 ---
 description: Push and create or update a pull request when explicitly requested
-model: openai/gpt-6-luna-fast#high
+model: openai/gpt-6.1-terra#medium
 subagent: false
 ---
 

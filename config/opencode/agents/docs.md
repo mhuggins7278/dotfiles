@@ -1,7 +1,7 @@
 ---
 description: Documentation specialist for focused library and framework questions using Context7.
 mode: subagent
-model: openai/gpt-6-luna-fast#medium
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: edit
     resource: "*"

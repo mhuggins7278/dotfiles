@@ -1,7 +1,7 @@
 ---
 description: Browser automation specialist for navigation, debugging, screenshots, and end-to-end verification using Playwright CLI.
 mode: subagent
-model: openai/gpt-6-luna#medium
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: edit
     resource: "*"

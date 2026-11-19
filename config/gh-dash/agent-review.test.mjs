@@ -12,7 +12,7 @@ const run = (command, args, options = {}) => {
   return result.stdout.trim()
 }
 
-test("agent-review opens a no-hooks Rex lane pinned to the fetched PR SHA", (t) => {
+for (const scenario of ["isolated", "reuse", "dirty", "stale"]) test(`agent-review ${scenario}`, (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-review-test-"))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const bare = path.join(root, "remote.git")
@@ -34,10 +34,20 @@ test("agent-review opens a no-hooks Rex lane pinned to the fetched PR SHA", (t) 
   const headSha = run("git", ["-C", repo, "rev-parse", "HEAD"])
   run("git", ["-C", repo, "push", "origin", "HEAD:refs/pull/42/head"])
   run("git", ["-C", repo, "switch", "main"])
+  const existing = path.join(root, "existing issue lane")
+  if (scenario !== "isolated") {
+    run("git", ["-C", repo, "worktree", "add", existing, "pr-head"])
+    if (scenario === "dirty") fs.writeFileSync(path.join(existing, "feature.txt"), "local changes\n")
+    if (scenario === "stale") {
+      fs.writeFileSync(path.join(existing, "extra.txt"), "local commit\n")
+      run("git", ["-C", existing, "add", "extra.txt"])
+      run("git", ["-C", existing, "commit", "-m", "local commit"])
+    }
+  }
   run("git", ["-C", repo, "remote", "set-url", "origin", "https://github.com/fixture/repo.git"])
 
   fs.writeFileSync(path.join(bin, "gh"), `#!/usr/bin/env node
-console.log(["main", process.env.FIXTURE_HEAD, "https://github.com/fixture/repo/pull/42"].join("\\t"))
+console.log(["main", process.env.FIXTURE_HEAD, "https://github.com/fixture/repo/pull/42", "pr-head", "fixture/repo"].join("\\t"))
 `, { mode: 0o755 })
   const wtPath = run("which", ["wt"])
   fs.writeFileSync(path.join(bin, "wt"), `#!/bin/sh
@@ -78,7 +88,22 @@ else if (args[0] === "new") {
       FIXTURE_REX_LOG: rexLog,
     },
   })
+  if (scenario === "dirty" || scenario === "stale") {
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, scenario === "dirty" ? /not clean/ : /does not match PR head/)
+    assert.equal(fs.existsSync(rexLog), false)
+    assert.equal(fs.existsSync(`${repo}.review-pr-42`), false)
+    return
+  }
   assert.equal(result.status, 0, result.stderr || result.stdout)
+
+  if (scenario === "reuse") {
+    const launchArgs = JSON.parse(fs.readFileSync(rexLog, "utf8"))
+    assert.equal(launchArgs[launchArgs.indexOf("--cwd") + 1], fs.realpathSync(existing))
+    assert.ok(launchArgs.includes("/review https://github.com/fixture/repo/pull/42"))
+    assert.equal(fs.existsSync(`${repo}.review-pr-42`), false)
+    return
+  }
 
   const worktree = `${repo}.review-pr-42`
   assert.equal(run("git", ["-C", worktree, "rev-parse", "HEAD"]), headSha)

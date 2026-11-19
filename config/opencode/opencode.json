@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "small_model": "openai/gpt-6-luna-fast",
+  "small_model": "openai/gpt-6.1-terra#medium",
   "skills": ["~/.dotfiles/config/ai/skills"],
   "plugins": ["opencode-parser@2.0.1", "@plannotator/opencode@0.28.8"],
   "agents": {
@@ -91,13 +91,13 @@
       ]
     },
     "build": {
-      "model": "openai/gpt-6-luna-fast#high"
+      "model": "openai/gpt-6.1-terra#medium"
     },
     "general": {
-      "model": "openai/gpt-6-luna-fast#medium"
+      "model": "openai/gpt-6.1-terra#medium"
     },
     "explore": {
-      "model": "openai/gpt-6-luna-fast#medium"
+      "model": "openai/gpt-6.1-terra#medium"
     }
   },
   "provider": {

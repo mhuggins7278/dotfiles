@@ -63,7 +63,8 @@ For cross-repository work, repeat this handoff in each repository and report
 cross-repository acceptance checks and dependency gaps together.
 
 Return **Awaiting pre-commit review**, scope, worktree/branch and intended target,
-comparison base, staged files, exceptions/exclusions, checks, and acceptance
+originating issue URL and any included issue URLs, comparison base, staged files,
+exceptions/exclusions, checks, and acceptance
 gaps. Use [review-worktrees](../review-worktrees/SKILL.md) when the user requests
 Plannotator. After feedback, fix the authorized issues, rerun affected checks,
 and refresh the staged handoff. Review approval alone does not advance to commit;

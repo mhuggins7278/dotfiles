@@ -75,10 +75,10 @@ if [ -z "$TARGET_REMOTE" ]; then
   exit 1
 fi
 
-IFS=$'\t' read -r BASE_BRANCH HEAD_SHA PR_URL < <(
+IFS=$'\t' read -r BASE_BRANCH HEAD_SHA PR_URL HEAD_BRANCH HEAD_REPO < <(
   gh pr view "$PR_NUM" -R "$REPO_NAME" \
-    --json baseRefName,headRefOid,url \
-    --jq '[.baseRefName, .headRefOid, .url] | @tsv'
+    --json baseRefName,headRefOid,url,headRefName,headRepositoryOwner,headRepository \
+    --jq '[.baseRefName, .headRefOid, .url, .headRefName, (.headRepositoryOwner.login + "/" + .headRepository.name)] | @tsv'
 )
 [[ "$HEAD_SHA" =~ ^[[:xdigit:]]{40}$ ]] || {
   echo "[agent-review] GitHub returned an invalid PR head SHA" >&2
@@ -96,6 +96,26 @@ FETCHED_SHA=$(git -C "$REPO_PATH" rev-parse "$PR_REF")
   echo "[agent-review] PR head changed during fetch; expected $HEAD_SHA, fetched $FETCHED_SHA" >&2
   exit 1
 }
+
+# A same-repository branch has an unambiguous identity in this clone. Fork
+# branch names can collide, so leave those to the isolated review lane.
+if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$HEAD_REPO")" == "$REPO_NAME_LOWER" && -n "$HEAD_BRANCH" ]]; then
+  EXISTING_PATH=$(wt -C "$REPO_PATH" list --format=json | jq -er --arg branch "$HEAD_BRANCH" '
+    [.items[] | select(.branch == $branch and .worktree != null) | .worktree.path]
+    | if length > 1 then error("multiple worktrees use branch " + $branch)
+      else .[0] // "" end')
+  if [[ -n "$EXISTING_PATH" ]]; then
+    [[ -d "$EXISTING_PATH" ]] || { echo "[agent-review] existing worktree is missing: $EXISTING_PATH" >&2; exit 1; }
+    [[ "$(git -C "$EXISTING_PATH" branch --show-current)" == "$HEAD_BRANCH" ]] || { echo "[agent-review] existing worktree is on a different branch: $EXISTING_PATH" >&2; exit 1; }
+    [[ "$(git -C "$EXISTING_PATH" rev-parse HEAD)" == "$HEAD_SHA" ]] || { echo "[agent-review] existing worktree does not match PR head: $EXISTING_PATH" >&2; exit 1; }
+    [[ -z "$(git -C "$EXISTING_PATH" status --porcelain)" ]] || { echo "[agent-review] existing worktree is not clean: $EXISTING_PATH" >&2; exit 1; }
+    DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+    "$DOTFILES_ROOT/scripts/rex-window" --session "review-pr-$PR_NUM" \
+      --tab "$OWNER-$REPO--review-pr-$PR_NUM" --cwd "$EXISTING_PATH" \
+      -- opencode --prompt "/review $PR_URL"
+    exit $?
+  fi
+fi
 
 REVIEW_BRANCH="review-pr-${PR_NUM}"
 REVIEW_BRANCH_EXISTS=false

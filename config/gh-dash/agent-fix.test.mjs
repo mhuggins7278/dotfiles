@@ -78,28 +78,62 @@ else if (args[0] === "new") {
   assert.equal(launchArgs.includes("--session-agent"), false)
 })
 
-test("agent-fix uses the stable epiquery-templates checkout without Worktrunk", (t) => {
+const epiqueryFixtures = [
+  { name: "uses the stable epiquery checkout for a new issue branch" },
+  { name: "reuses an existing dirty epiquery issue worktree", existing: true },
+  { name: "reuses an epiquery worktree even when the stable checkout is dirty", existing: true, dirty: true },
+  { name: "accepts an epiquery issue worktree supplied as the repo path", existing: true, linked: true },
+  { name: "resumes a dirty epiquery issue branch in the stable checkout", existing: true, atRepo: true, dirty: true },
+  { name: "refuses to switch a dirty stable epiquery checkout", dirty: true, error: /checkout is dirty/ },
+  { name: "requires the stable epiquery checkout for a new branch", linked: true, error: /stable checkout/ },
+  { name: "fails closed when epiquery worktree discovery fails", discoveryFails: true, error: /fixture discovery failed/ },
+  { name: "does not fall back from a missing epiquery issue worktree", existing: true, missing: true, error: /missing worktree path/ },
+  { name: "rejects an epiquery worktree on the wrong branch", existing: true, wrongBranch: true, error: /failed to prepare epiquery-templates branch/ },
+]
+
+epiqueryFixtures.forEach((fixture) => test(`agent-fix ${fixture.name}`, (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-fix-epiquery-test-"))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const repo = path.join(root, "epiquery-templates")
   fs.mkdirSync(repo)
+  if (fixture.linked) fs.writeFileSync(path.join(repo, ".git"), "gitdir: fixture")
+  const worktree = fixture.atRepo || fixture.linked
+    ? repo : path.join(root, "existing issue lane with spaces")
+  if (fixture.existing && !fixture.missing && worktree !== repo) {
+    fs.mkdirSync(worktree)
+    fs.writeFileSync(path.join(worktree, ".git"), "gitdir: fixture")
+  }
   const executable = (name, source) => fs.writeFileSync(
     path.join(root, name), `#!/usr/bin/env node\n${source}\n`, { mode: 0o755 },
   )
   const branchFile = path.join(root, "branch")
-  fs.writeFileSync(branchFile, "issue-20903")
+  const initialBranch = fixture.existing && worktree === repo
+    ? "issue-123" : "issue-20903"
+  fs.writeFileSync(branchFile, initialBranch)
   executable("git", `
+const fs = require("node:fs")
+const fixture = JSON.parse(process.env.FIXTURE_CONFIG)
 let args = process.argv.slice(2)
+const cwd = args[1]
+fs.appendFileSync(process.env.FIXTURE_GIT_CALLS, JSON.stringify({ cwd, args: args.slice(2) }) + "\\n")
 if (args[0] === "-C") args = args.slice(2)
 if (args[0] === "rev-parse") console.log(process.env.FIXTURE_REPO)
 else if (args[0] === "remote") console.log("origin")
 else if (args[0] === "config") console.log("git@github.com:glg/epiquery-templates.git")
-else if (args[0] === "fetch" || args[0] === "status") {}
-else if (args[0] === "ls-remote" || args[0] === "show-ref") process.exit(2)
+else if (args[0] === "fetch") {}
+else if (args[0] === "status") {
+  if (fixture.dirty || cwd !== process.env.FIXTURE_REPO) console.log(" M template.sql")
+} else if (args[0] === "ls-remote") process.exit(2)
+else if (args[0] === "show-ref") process.exit(fixture.existing ? 0 : 2)
 else if (args[0] === "branch" && args[1] === "--show-current") {
-  console.log(require("node:fs").readFileSync(process.env.FIXTURE_BRANCH, "utf8"))
-} else if (args[0] === "switch" && args[1] === "--create") {
-  require("node:fs").writeFileSync(process.env.FIXTURE_BRANCH, args[2])
+  console.log(fixture.wrongBranch ? "other-branch" : cwd === process.env.FIXTURE_REPO
+    ? fs.readFileSync(process.env.FIXTURE_BRANCH, "utf8") : "issue-123")
+} else if (args[0] === "switch") {
+  if (fixture.existing && process.env.FIXTURE_WORKTREE !== cwd) {
+    console.error("fatal: 'issue-123' is already used by worktree at '" + process.env.FIXTURE_WORKTREE + "'")
+    process.exit(128)
+  }
+  fs.writeFileSync(process.env.FIXTURE_BRANCH, args[1] === "--create" ? args[2] : args[1])
 } else process.exit(1)
 `)
   executable("gh", `
@@ -110,8 +144,18 @@ else if (args[0] === "api") console.log(JSON.stringify({data: {repository: {issu
 else process.exit(1)
 `)
   executable("wt", `
-require("node:fs").writeFileSync(process.env.FIXTURE_WT_CALLED, "yes")
-process.exit(1)
+const fs = require("node:fs")
+const fixture = JSON.parse(process.env.FIXTURE_CONFIG)
+const args = process.argv.slice(2)
+fs.appendFileSync(process.env.FIXTURE_WT_CALLS, JSON.stringify(args) + "\\n")
+if (args[0] !== "-C" || args[2] !== "list") process.exit(1)
+if (fixture.discoveryFails) {
+  console.error("fixture discovery failed")
+  process.exit(1)
+}
+console.log(JSON.stringify({items: fixture.existing ? [{
+  branch: "issue-123", worktree: {path: process.env.FIXTURE_WORKTREE},
+}] : []}))
 `)
   executable("rex", `
 const fs = require("node:fs")
@@ -134,18 +178,39 @@ else if (args[0] === "new") {
       ...process.env, PATH: `${root}:${process.env.PATH}`, TMPDIR: root,
       FIXTURE_REPO: repo, FIXTURE_BRANCH: branchFile,
       FIXTURE_LAUNCH: path.join(root, "launch.json"),
-      FIXTURE_WT_CALLED: path.join(root, "wt-called"),
+      FIXTURE_CONFIG: JSON.stringify(fixture), FIXTURE_WORKTREE: worktree,
+      FIXTURE_GIT_CALLS: path.join(root, "git-calls.jsonl"),
+      FIXTURE_WT_CALLS: path.join(root, "wt-calls.jsonl"),
     },
   })
-  assert.equal(result.status, 0, result.stderr || result.stdout)
-  assert.equal(fs.readFileSync(branchFile, "utf8"), "issue-123")
-  assert.equal(fs.existsSync(path.join(root, "wt-called")), false)
+  if (!fixture.error) assert.equal(result.status, 0, result.stderr || result.stdout)
+  const gitCalls = fs.readFileSync(path.join(root, "git-calls.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line))
+  const switches = gitCalls.filter(({ args }) => args[0] === "switch")
+  const wtCalls = fs.readFileSync(path.join(root, "wt-calls.jsonl"), "utf8")
+    .trim().split("\n").map((line) => JSON.parse(line))
+  assert.deepEqual(wtCalls, [["-C", repo, "list", "--format=json"]])
+  if (fixture.error) {
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr + result.stdout, fixture.error)
+    assert.equal(fs.existsSync(path.join(root, "launch.json")), false)
+    assert.equal(switches.length, 0)
+    assert.equal(fs.readFileSync(branchFile, "utf8"), initialBranch)
+    return
+  }
+  assert.equal(switches.length, fixture.existing ? 0 : 1)
+  assert.equal(
+    fs.readFileSync(branchFile, "utf8"), fixture.existing ? initialBranch : "issue-123",
+  )
   const launchArgs = JSON.parse(fs.readFileSync(path.join(root, "launch.json"), "utf8"))
   assert.equal(
-    launchArgs[launchArgs.indexOf("--cwd") + 1], fs.realpathSync(repo),
+    launchArgs[launchArgs.indexOf("--cwd") + 1],
+    fs.realpathSync(fixture.existing ? worktree : repo),
   )
   assert.ok(launchArgs.includes("epiquery-templates--issue-123"))
-})
+  const prompt = launchArgs[launchArgs.indexOf("--prompt") + 1]
+  assert.match(prompt, /load glg-localdev and verify the active template mount matches this prepared checkout/)
+}))
 
 test("agent-fix launches a coordinator that delegates parent implementation", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-fix-parent-test-"))

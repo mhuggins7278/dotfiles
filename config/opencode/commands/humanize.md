@@ -1,6 +1,6 @@
 ---
 description: Rewrite prose so it sounds natural and human without changing its meaning; accepts inline text, current conversation text, or a file path.
-model: openai/gpt-6-luna-fast#low
+model: openai/gpt-6.1-terra#medium
 ---
 
 Apply the `humanize` skill to `$ARGUMENTS`.

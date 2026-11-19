@@ -77,6 +77,14 @@
         force: true,
       }
     - {
+        src: "~/.dotfiles/config/gh-projects-tui",
+        dest: "~/.config/gh-projects-tui",
+      }
+    - {
+        src: "~/.dotfiles/config/gh-projects-tui/config.yml",
+        dest: "~/Library/Application Support/gh-projects-tui/config.yml",
+      }
+    - {
         src: "~/.dotfiles/config/kanata",
         dest: "~/.config/kanata",
         force: true,

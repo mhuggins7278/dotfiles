@@ -1,0 +1,24 @@
+repoPaths:
+  "glg/*": "~/github/glg/*"
+  "Learn-Build-Teach/*": "~/github/mhuggins7278/*"
+actions:
+  - key: ctrl+w
+    name: agent fix
+    on: issue
+    run:
+      - "~/.dotfiles/config/gh-dash/agent-fix"
+      - "{{.IssueNumber}}"
+      - "{{.RepoName}}"
+      - "{{.RepoPath}}"
+  - key: ctrl+t
+    name: agent triage
+    on: issue
+    run:
+      - "~/.dotfiles/config/gh-projects-tui/agent-triage"
+      - "{{.IssueNumber}}"
+      - "{{.RepoName}}"
+      - "{{.ProjectOwner}}"
+      - "{{.ProjectNumber}}"
+      - "{{.ProjectID}}"
+      - "{{.ProjectItemID}}"
+      - "{{.Host}}"

@@ -273,10 +273,10 @@ class CollectorTests(unittest.TestCase):
             with self.subTest(index=index):
                 original = self.parent["messages"][index]["model"]
                 self.parent["messages"][index]["model"] = dict(smoke.CHILD_MODEL)
-                self.assertFalse(self.collect()["checks"]["fast_conductor_model"])
+                self.assertFalse(self.collect()["checks"]["terra_conductor_model"])
                 self.parent["messages"][index]["model"] = original
         self.parent["messages"][0].pop("model")
-        self.assertFalse(self.collect()["checks"]["fast_conductor_model"])
+        self.assertFalse(self.collect()["checks"]["terra_conductor_model"])
 
     def test_child_configured_and_actual_sol_high_checks_are_both_preserved(self):
         self.children[0]["info"].pop("model")

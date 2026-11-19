@@ -1,7 +1,7 @@
 ---
 description: Coordinate a native GitHub issue tree across repositories; delegate implementation to stronger coding workers.
 mode: primary
-model: openai/gpt-6-luna-fast#high
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: subagent
     resource: "*"

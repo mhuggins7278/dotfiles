@@ -1,6 +1,6 @@
 ---
 description: Start a daily notes workflow
-model: openai/gpt-6-luna-fast#high
+model: openai/gpt-6.1-terra#medium
 ---
 
 For quick inline capture, status changes, or lightweight review, use the

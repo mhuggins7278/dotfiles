@@ -54,7 +54,12 @@ prepared title and body; otherwise use the normal create/update flow below.
 
 ## Issue links
 
-For every issue this PR fixes, put a closing reference in the PR description,
+Identify the originating issue from the request, `/workon` handoff, or verified
+branch/PR context before composing the description. A branch name alone is a
+clue, not proof: verify the issue and its repository. If the intended issue is
+unclear, ask rather than guess or silently omit it.
+
+For every issue this PR fully fixes, put a closing reference in the PR description,
 outside code fences. Use `Fixes #<issue-number>` for issues in this repository;
 use `Fixes <owner>/<repository>#<number>` for issues in another repository. Do
 not use a closing reference for issues that are only related to the PR:
@@ -76,6 +81,12 @@ with:
 gh pr view <number> --json baseRefName,body,closingIssuesReferences,isDraft,url
 ```
 
+For a default-branch target, compare `closingIssuesReferences` with every
+intended closing issue, including its repository. If GitHub does not recognize
+an intended link, correct and recheck it; if it remains unrecognized, report
+the exact issue and do not claim that merging will close it. For a non-default
+target, report the later issue-completion step instead.
+
 ## Workon delivery PRs
 
 For `/workon` delivery, prepare one final PR per affected repository after review
@@ -85,11 +96,12 @@ Default to draft PRs unless the user requests ready-for-review publication.
 Cross-link repository PRs and include merge targets, reviewed revisions, check
 evidence and remaining acceptance gaps in their descriptions.
 Search for an existing PR on the delivery branch and update it. Preserve the
-parent reference and revision-qualified included child issues. Keep the parent open;
-use closing references for children only when that repository's actual merge
-fulfills them. Cross-repository children and the parent complete only after all
-required merge outcomes are verified. Local implementation/integration does not
-authorize a push or PR publication by itself.
+parent reference and revision-qualified included child issues. For an issue with
+remaining child or cross-repository work, keep the parent open; use closing
+references only when this PR's merge fulfills the issue. Cross-repository
+children and the parent complete only after all required merge outcomes are
+verified. Local implementation/integration does not authorize a push or PR
+publication by itself.
 
 ## Completion
 

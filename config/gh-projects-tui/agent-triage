@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Open interactive triage for the selected project issue in Rex.
+set -euo pipefail
+
+if [ "$#" -ne 7 ]; then
+  echo "Usage: agent-triage <issue_number> <repo_name> <project_owner> <project_number> <project_id> <item_id> <host>" >&2
+  exit 2
+fi
+
+issue="$1"
+repo="$2"
+owner="$3"
+project="$4"
+project_id="$5"
+item_id="$6"
+host="$7"
+[[ "$issue" =~ ^[0-9]+$ && "$project" =~ ^[0-9]+$ ]] || {
+  echo "[agent-triage] invalid issue or project number" >&2; exit 2;
+}
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$owner" =~ ^[A-Za-z0-9_.-]+$ ]] || {
+  echo "[agent-triage] invalid repository or project owner" >&2; exit 2;
+}
+[[ "$project_id" =~ ^[A-Za-z0-9_=/+-]+$ && "$item_id" =~ ^[A-Za-z0-9_=/+-]+$ ]] || {
+  echo "[agent-triage] selected issue must be an item in this project" >&2; exit 2;
+}
+[[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || {
+  echo "[agent-triage] invalid GitHub host" >&2; exit 2;
+}
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+prompt="Load the issue-triage skill and follow it interactively. Triage ${repo}#${issue} on GitHub host ${host} in project ${owner}/${project}; project ID: ${project_id}; item ID: ${item_id}. Use that host for GitHub operations. Only triage; do not implement."
+"$root/scripts/rex-window" --session "triage-${host}-${owner}-${project}" \
+  --tab "triage-${repo//\//-}-${issue}" --cwd "$root" \
+  -- opencode --prompt "$prompt"

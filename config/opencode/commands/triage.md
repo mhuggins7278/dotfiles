@@ -1,6 +1,6 @@
 ---
 description: Review and classify incoming GitHub issues or pull requests
-model: openai/gpt-6-luna-fast#high
+model: openai/gpt-6.1-terra#medium
 ---
 
 Triage the GitHub items described by $ARGUMENTS. Read the complete issue or PR,

@@ -1,7 +1,7 @@
 ---
 description: GLG Deployment System specialist for deployment inspection and auth troubleshooting.
 mode: subagent
-model: openai/gpt-6-luna-fast#medium
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: read
     resource: "*"

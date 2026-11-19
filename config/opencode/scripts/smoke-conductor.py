@@ -10,7 +10,7 @@ from urllib.parse import quote, urlencode
 
 
 TITLE = "skills-cleanup conductor smoke"
-PARENT_MODEL = {"providerID": "openai", "id": "gpt-6-luna-fast", "variant": "high"}
+PARENT_MODEL = {"providerID": "openai", "id": "gpt-6.1-terra", "variant": "medium"}
 CHILD_MODEL = {"providerID": "openai", "id": "gpt-6.1-sol", "variant": "high"}
 FIXTURE_FILES = {
     ".opencode/opencode.json": json.dumps(
@@ -359,7 +359,7 @@ def collect_smoke(directory):
     after_tests = fixture_state(repository)
     checks = {
         "run_completed": run_state == "completed",
-        "fast_conductor_model": bool(evidence["models"])
+        "terra_conductor_model": bool(evidence["models"])
         and all(model == PARENT_MODEL for model in evidence["models"])
         and all(agent == "conductor" for agent in evidence["agents"]),
         "coding_worker_spawned": bool(workers),

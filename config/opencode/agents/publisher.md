@@ -1,7 +1,7 @@
 ---
 description: Publish explicitly requested GitHub issues and issue relationships without editing code or Git state.
 mode: subagent
-model: openai/gpt-6-luna-fast#high
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: edit
     resource: "*"

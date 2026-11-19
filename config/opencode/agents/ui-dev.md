@@ -1,7 +1,7 @@
 ---
 description: Frontend implementation specialist for React UI work with optional Figma inspection.
 mode: subagent
-model: openai/gpt-6-luna#high
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: read
     resource: "*"

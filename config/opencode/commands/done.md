@@ -1,6 +1,6 @@
 ---
 description: Save and summarize the current session into your notes
-model: openai/gpt-6-luna-fast#medium
+model: openai/gpt-6.1-terra#medium
 ---
 
 Invoke the `done` skill. Synthesize this session into an Obsidian note,

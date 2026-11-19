@@ -5,11 +5,13 @@ description: Run a GLG app locally through GLgroup, and test Epiquery template o
 
 # GLG Local Development
 
-Use the harness to mount the stable `~/github/glg/epiquery-templates` checkout
-into local Epiquery, host an app worktree, and run templates read-only. Create
-and switch to an issue branch in that checkout before editing; do not create a
-Worktrunk worktree for template changes. Keep the checkout path stable so the
-Docker bind mount does not need to be repointed.
+Use the harness to mount a template checkout into local Epiquery, host an app
+worktree, and run templates read-only. For new template work, create and switch
+to an issue branch in the stable `~/github/glg/epiquery-templates` checkout rather
+than creating a Worktrunk worktree; this avoids repointing Docker's bind mount.
+If the launcher supplies an existing issue worktree, reuse it and preserve its
+uncommitted changes. Validate with that exact path as `--templates-dir`; do not
+assume the stable checkout contains the worktree's edits.
 
 Automated template and caller validations must use a **public, auth-free Epiquery
 instance**: `epi-general-internal`, with `SECURITY_MODE=public` and its diagnostic
@@ -29,8 +31,9 @@ node "$HARNESS" epiquery query --connection <name> --template <path>
 ```
 
 Run `status` first; the local stack is shared, so use `--replace` only when you
-mean to take over the active template mount. After testing, leave the stable
-checkout mounted; switch its Git branch only when the checkout is clean and no
+mean to take over the active template mount. If another checkout is mounted,
+confirm takeover is authorized before replacing it. After testing, leave the
+selected checkout mounted; switch its Git branch only when it is clean and no
 query is running. A process or route responding is readiness only; 401/403 do
 not prove a feature works. Use the connection's
 configured name (often lowercase). SQL writes need explicit authorization, and

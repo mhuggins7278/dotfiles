@@ -60,10 +60,10 @@ rejected with `EPIQUERY_VALIDATION_INSTANCE_MISMATCH`; enabled or unknown auth
 settings are rejected with `EPIQUERY_VALIDATION_AUTH_ENABLED`. These guards do
 not change instance security settings or authorize SQL writes.
 
-Mount the stable `~/github/glg/epiquery-templates` checkout into both configured
-local Epiquery services. Create and switch to the issue branch in this checkout;
-do not create a Worktrunk worktree for template changes. Keeping this path stable
-avoids Docker bind-mount changes between editing and validation:
+Mount the selected template checkout into both configured local Epiquery
+services. Follow the skill's [checkout selection](../SKILL.md) rules: default to
+the stable checkout for new work, but preserve an existing prepared issue
+worktree. Pass the selected path to `--templates-dir`; the default example is:
 
 ```bash
 node "$HARNESS" epiquery ensure \

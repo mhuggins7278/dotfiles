@@ -1,7 +1,7 @@
 ---
 description: Employee directory specialist for GLG people lookups by name, department, login, or ID.
 mode: subagent
-model: openai/gpt-6-luna-fast#low
+model: openai/gpt-6.1-terra#medium
 permissions:
   - action: edit
     resource: "*"

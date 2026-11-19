@@ -1,6 +1,6 @@
 ---
 description: Write a compact handoff for a fresh agent session
-model: openai/gpt-6-luna-fast#low
+model: openai/gpt-6.1-terra#medium
 ---
 
 Write a handoff document for the current conversation, tailored to $ARGUMENTS
