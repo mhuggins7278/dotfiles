@@ -2,7 +2,7 @@ prSections:
   - title: My Pull Requests
     filters: is:open author:@me
   - title: Work Pending
-    filters: is:open review-requested:@me -reviewed-by:@me -is:draft
+    filters: is:open review-requested:@me -reviewed-by:@me -is:draft -repo:glg/streamliner
   - title: Work Involved
     filters: is:open reviewed-by:@me -review:approved
 issuesSections:

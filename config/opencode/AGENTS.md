@@ -17,12 +17,14 @@ one loaded copy: do not also add that mirrored policy to configured instructions
   user or agent work.
 - Verify proportionally. Report observed evidence, meaningful gaps, and the
   exact blocker when the requested completion boundary cannot be reached.
-- A direct request authorizes only the explicitly requested external mutation;
-  it does not authorize adjacent commits, pushes, merges, releases, or
-  deployments.
-- Implementation ends at human review of staged, uncommitted changes. Review
-  approval accepts that diff; `/commit` or an explicit commit request authorizes
-  committing it. The `commit` skill owns the exact-diff approval check, and `pr`
+- A direct request authorizes actions reasonably necessary to achieve the
+  requested outcome within its scope, not separate outcomes such as merging,
+  releasing, or deploying. Do not infer authorization for disruptive
+  force-pushes or unrelated changes.
+- Implementation normally ends at human review of staged, uncommitted changes.
+  Approval alone accepts the reviewed diff, not publication. A request to create
+  or update a PR authorizes committing and pushing the approved diff as needed
+  for that PR. The `commit` skill owns the exact-diff approval check, and `pr`
   owns publication. Tool permission approval is not diff approval.
 
 ## Context Routing

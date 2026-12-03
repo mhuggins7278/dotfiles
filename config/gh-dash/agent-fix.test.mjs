@@ -6,6 +6,32 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
 
+test("agent-fix starts Rex before any repository setup", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-fix-launch-test-"))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const config = path.join(root, "config", "gh-dash")
+  const scripts = path.join(root, "scripts")
+  const repo = path.join(root, "repo with spaces")
+  fs.mkdirSync(config, { recursive: true })
+  fs.mkdirSync(scripts)
+  fs.mkdirSync(repo)
+  const agent = path.join(config, "agent-fix")
+  fs.copyFileSync(fileURLToPath(new URL("./agent-fix", import.meta.url)), agent)
+  fs.chmodSync(agent, 0o755)
+  fs.writeFileSync(path.join(scripts, "rex-window"), `#!/usr/bin/env node
+require("node:fs").writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify(process.argv.slice(2)))
+`, { mode: 0o755 })
+  const result = spawnSync("bash", [agent, "123", "fixture/repo", repo], {
+    encoding: "utf8", env: { ...process.env, TMPDIR: root,
+      FIXTURE_LAUNCH: path.join(root, "launch.json") },
+  })
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, "launch.json"), "utf8")), [
+    "--session", "issue-123", "--tab", "repo--issue-123", "--cwd", repo,
+    "--", fs.realpathSync(agent), "--in-rex", "123", "fixture/repo", repo,
+  ])
+})
+
 test("agent-fix validates the issue and launches its Worktrunk lane in Rex", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "agent-fix-test-"))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -43,22 +69,13 @@ if (args[0] === "list") console.log(JSON.stringify({items: [{
 }]}))
 else process.exit(1)
 `)
-  executable("rex", `
-const args = process.argv.slice(2)
-if (args[0] === "client" && args[1] === "ls") console.log(JSON.stringify({clients: [{client_id: "client:fixture", info: {kind: "app"}, connection_state: "connected", session_ids: []}]}))
-else if (args[0] === "-C" && args[2] === "do") console.log("null")
-else if (args[0] === "ls") console.log(JSON.stringify({sessions: []}))
-else if (args[0] === "new") {
-  require("node:fs").writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify(args))
-  console.log(JSON.stringify({session_id: "session:fixture"}))
-} else if (args[0] === "session" && args[1] === "inspect") {
-  console.log(JSON.stringify({windows: [{window_id: "window:fixture", label: "repo with spaces--issue-123", focused_block_id: "block:fixture"}]}))
-} else process.exit(1)
+  executable("opencode", `
+require("node:fs").writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify(process.argv.slice(2)))
 `)
 
   const result = spawnSync("bash", [
     fileURLToPath(new URL("./agent-fix", import.meta.url)),
-    "123", "fixture/repo", repo,
+    "--in-rex", "123", "fixture/repo", repo,
   ], {
     cwd: root, encoding: "utf8", env: {
       ...process.env, PATH: `${root}:${process.env.PATH}`, TMPDIR: root,
@@ -74,7 +91,6 @@ else if (args[0] === "new") {
   assert.match(prompt, /Work in this prepared lane/)
   assert.match(prompt, /staged, uncommitted human-review handoff/)
   assert.match(prompt, /Commit and PR publication are separate user requests/)
-  assert.ok(launchArgs.includes("repo with spaces--issue-123"))
   assert.equal(launchArgs.includes("--session-agent"), false)
 })
 
@@ -157,22 +173,14 @@ console.log(JSON.stringify({items: fixture.existing ? [{
   branch: "issue-123", worktree: {path: process.env.FIXTURE_WORKTREE},
 }] : []}))
 `)
-  executable("rex", `
+  executable("opencode", `
 const fs = require("node:fs")
-const args = process.argv.slice(2)
-if (args[0] === "client" && args[1] === "ls") console.log(JSON.stringify({clients: []}))
-else if (args[0] === "ls") console.log(JSON.stringify({sessions: []}))
-else if (args[0] === "new") {
-  fs.writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify(args))
-  console.log(JSON.stringify({session_id: "session:epi"}))
-} else if (args[0] === "session" && args[1] === "inspect") {
-  console.log(JSON.stringify({windows: [{window_id: "window:epi", label: "epiquery-templates--issue-123", focused_block_id: "block:epi"}]}))
-} else process.exit(1)
+fs.writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify({args: process.argv.slice(2), cwd: process.cwd()}))
 `)
 
   const result = spawnSync("bash", [
     fileURLToPath(new URL("./agent-fix", import.meta.url)),
-    "123", "glg/epiquery-templates", repo,
+    "--in-rex", "123", "glg/epiquery-templates", repo,
   ], {
     cwd: root, encoding: "utf8", env: {
       ...process.env, PATH: `${root}:${process.env.PATH}`, TMPDIR: root,
@@ -202,12 +210,12 @@ else if (args[0] === "new") {
   assert.equal(
     fs.readFileSync(branchFile, "utf8"), fixture.existing ? initialBranch : "issue-123",
   )
-  const launchArgs = JSON.parse(fs.readFileSync(path.join(root, "launch.json"), "utf8"))
+  const launch = JSON.parse(fs.readFileSync(path.join(root, "launch.json"), "utf8"))
+  const launchArgs = launch.args
   assert.equal(
-    launchArgs[launchArgs.indexOf("--cwd") + 1],
+    launch.cwd,
     fs.realpathSync(fixture.existing ? worktree : repo),
   )
-  assert.ok(launchArgs.includes("epiquery-templates--issue-123"))
   const prompt = launchArgs[launchArgs.indexOf("--prompt") + 1]
   assert.match(prompt, /load glg-localdev and verify the active template mount matches this prepared checkout/)
 }))
@@ -256,7 +264,7 @@ fs.writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify({args, prompt: fs.re
 `)
 
   const result = spawnSync("bash", [path.join(config, "agent-fix"),
-    "232", "glg/transaction-ledger", repo], {
+    "--in-rex", "232", "glg/transaction-ledger", repo], {
     cwd: root, encoding: "utf8", env: {
       ...process.env, PATH: `${root}:${scripts}:${process.env.PATH}`, TMPDIR: root,
       FIXTURE_REPO: repo, FIXTURE_LAUNCH: path.join(root, "launch.json"),
@@ -272,6 +280,7 @@ fs.writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify({args, prompt: fs.re
     "agent-fix glg/transaction-ledger#232",
   )
   assert.ok(launch.args.includes("--allow-dirty-session"))
+  assert.ok(launch.args.includes("--in-current-terminal"))
   assert.match(launch.prompt, /^\/workon glg\/transaction-ledger#232\nCoordinate the complete native child-issue tree/)
   assert.match(launch.prompt, /main session owns coordination, integration, verification, and handoff, not project-file implementation/)
   assert.match(launch.prompt, /Delegate code, tests, documentation, and implementation fixes to ticket-worker/)
@@ -284,7 +293,7 @@ fs.writeFileSync(process.env.FIXTURE_LAUNCH, JSON.stringify({args, prompt: fs.re
 
   fs.unlinkSync(path.join(root, "launch.json"))
   const failedDiscovery = spawnSync("bash", [path.join(config, "agent-fix"),
-    "232", "glg/transaction-ledger", repo], {
+    "--in-rex", "232", "glg/transaction-ledger", repo], {
     cwd: root, encoding: "utf8", env: {
       ...process.env, PATH: `${root}:${scripts}:${process.env.PATH}`, TMPDIR: root,
       FIXTURE_REPO: repo, FIXTURE_LAUNCH: path.join(root, "launch.json"),

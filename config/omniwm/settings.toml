@@ -359,6 +359,11 @@ bundleId = "com.cockos.LICEcap"
 id = "C4BC5A37-115E-42EA-9736-5ED9BE67503A"
 layout = "float"
 
+[[appRules]]
+bundleId = "cc.ffitch.shottr"
+id = "78D25A35-03AF-4A72-AB52-2EB9D54F6147"
+layout = "float"
+
 [[hotkeys]]
 binding = "Unassigned"
 id = "toggleScratchpad.1"
@@ -1218,10 +1223,6 @@ id = "toggleShellWidget.media"
 [[hotkeys]]
 binding = "Unassigned"
 id = "toggleShellWidget.system-stats"
-
-[[hotkeys]]
-binding = "Unassigned"
-id = "toggleShellWidget.volume"
 
 [[hotkeys]]
 binding = "Unassigned"

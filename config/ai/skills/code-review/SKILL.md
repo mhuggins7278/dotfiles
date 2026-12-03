@@ -35,7 +35,9 @@ not a permission sandbox.
    example, `glg-database` for GLG Epiquery SQL).
    For PRs, read the PR description and any clearly linked originating issue or
    specification. Use an identified originating specification for the Spec
-   axis; treat other linked issues and PR text as supporting context.
+   axis; treat other linked issues and PR text as supporting context. For every
+   PR, apply the [PR template review](references/pr-template-review.md) before
+   deciding the review event.
 3. For a PR re-review after new commits, fetch the current PR head SHA and review
    the exact checked-out head against the intended base. Fetch review threads
    and the authenticated viewer identity through GraphQL. Treat an unresolved
@@ -111,8 +113,12 @@ top-level body and include no inline comments.
 For PR review artifacts, use the event the user requested. If they did not
 specify one, use `REQUEST_CHANGES` for `NEEDS_WORK` and `APPROVE` for
 `APPROVED`. The verdict is `APPROVED` when there are no Blocker or Critical
-findings; otherwise it is `NEEDS_WORK`. An unassessed Spec axis does not by
-itself block approval.
+findings and the PR template review does not prevent approval; otherwise it is
+`NEEDS_WORK`. If template applicability or completeness cannot be verified,
+explain the uncertainty and use `COMMENT` rather than approval unless other
+findings warrant `REQUEST_CHANGES`. Do not produce an approval when the
+template review prevents it, even if requested; explain the conflict. An
+unassessed Spec axis does not by itself block approval.
 
 For reviews without a PR submission target, return the complete local report in
 one response. Start with the comparison point and a brief, conversational

@@ -68,7 +68,7 @@ exceptions/exclusions, checks, and acceptance
 gaps. Use [review-worktrees](../review-worktrees/SKILL.md) when the user requests
 Plannotator. After feedback, fix the authorized issues, rerun affected checks,
 and refresh the staged handoff. Review approval alone does not advance to commit;
-wait for `/commit` or an explicit commit request.
+wait for a request to commit or publish the approved changes.
 
 Child issues stay open until their required merge outcomes are verified. Close
 issues only when explicitly requested; local delivery is not issue completion.

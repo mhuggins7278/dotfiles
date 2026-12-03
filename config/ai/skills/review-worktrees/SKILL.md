@@ -86,8 +86,9 @@ worktree; do not edit an inferred main checkout.
   remaining gaps. Approval-with-notes is guidance, not a blocking change request.
    Record the approved scope, comparison base, and staged tree (`git write-tree`)
    when the reviewed content matches the index. Do not claim staged approval for
-   a bundle that also includes unstaged or committed differences. Direct the user
-   to `/commit` for uncommitted work, or `/pr` for already committed work.
+   a bundle that also includes unstaged or committed differences. A subsequent
+   commit or PR publication request may act on the approved staged diff through
+   the corresponding workflow.
 - **Dismissed:** report that the review ended without approval. Preserve the
   work and await the next instruction.
 

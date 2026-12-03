@@ -1,12 +1,14 @@
 ---
 name: commit
-description: Commit a reviewed staged diff, or stage selected changes without committing. Use for /commit or an explicit request to commit or stage Git changes.
+description: Commit a reviewed staged diff, including when requested PR publication requires it, or stage selected changes. Use for /commit, commit or staging requests, or the PR workflow.
 ---
 
 # Commit the Reviewed Index
 
 `/commit` or an explicit commit request authorizes a local commit, not a push,
-PR, or merge. Human approval of the exact staged diff is a separate prerequisite.
+PR, or merge. A request to create or update a PR also authorizes a commit of the
+approved diff when needed for that PR; the [pr](../pr/SKILL.md) workflow owns
+publication. Human approval of the exact staged diff is a separate prerequisite.
 For a staging-only request, stage the requested changes, show the diff, and stop.
 
 ## Inspect and preserve scope

@@ -4,6 +4,12 @@
 
 set -euo pipefail
 
+IN_REX=false
+if [[ "${1:-}" == "--in-rex" ]]; then
+  IN_REX=true
+  shift
+fi
+
 if [ "$#" -ne 3 ]; then
   echo "Usage: agent-fix <issue_number> <repo_name> <repo_path>" >&2
   exit 2
@@ -18,14 +24,19 @@ INTERACTIVE=false
 if [[ -t 0 && -t 1 ]]; then
   INTERACTIVE=true
 fi
-LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
-exec > >(tee "$LOG_FILE") 2>&1
+LOG_FILE=''
+if [[ "$IN_REX" == false ]]; then
+  LOG_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
+  exec > >(tee "$LOG_FILE") 2>&1
+fi
 
 report_failure() {
   local status="$1" line="$2" command="$3"
   printf '[agent-fix] failed at line %s (exit %s): %s\n' \
     "$line" "$status" "$command" >&2
-  printf '[agent-fix] log: %s\n' "$LOG_FILE" >&2
+  if [[ -n "$LOG_FILE" ]]; then
+    printf '[agent-fix] log: %s\n' "$LOG_FILE" >&2
+  fi
   if [ "$INTERACTIVE" = true ]; then
     printf '[agent-fix] Press Enter to return to gh-dash... ' >&2
     read -r _ || true
@@ -57,6 +68,19 @@ fi
 if [[ ! "$REPO_NAME" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "[agent-fix] invalid repository name: $REPO_NAME" >&2
   exit 1
+fi
+
+DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
+if [[ "$IN_REX" == false ]]; then
+  # Setup may clone, fetch, and run long Worktrunk hooks. Run all of it in
+  # the task tab rather than holding the caller's terminal.
+  START_DIR="$REPO_PATH"
+  [[ -d "$START_DIR" ]] || START_DIR="$HOME"
+  "$DOTFILES_ROOT/scripts/rex-window" --session "issue-$ISSUE_NUM" \
+    --tab "${REPO_NAME##*/}--issue-$ISSUE_NUM" --cwd "$START_DIR" \
+    -- "$DOTFILES_ROOT/config/gh-dash/agent-fix" --in-rex \
+    "$ISSUE_NUM" "$REPO_NAME" "$REPO_PATH"
+  exit 0
 fi
 
 # Ensure the repo is cloned locally under ~/github/{org}/{repo}.
@@ -125,7 +149,6 @@ if git -C "$REPO_PATH" ls-remote --exit-code --heads "$TARGET_REMOTE" "$BRANCH" 
     "+refs/heads/$BRANCH:refs/remotes/$TARGET_REMOTE/$BRANCH"
 fi
 
-DOTFILES_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
 PROMPT_FILE=$(mktemp "${TMPDIR:-/tmp}/agent-fix.XXXXXX")
 trap 'rm -f "$PROMPT_FILE"' EXIT
 if (( CHILD_COUNT > 0 )); then
@@ -146,7 +169,7 @@ if (( CHILD_COUNT > 0 )); then
     --branch "$BRANCH" --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
     --prompt-file "$PROMPT_FILE" --session-agent conductor \
     --session-title "agent-fix ${REPO_NAME}#${ISSUE_NUM}" \
-    --allow-dirty-session
+    --allow-dirty-session --in-current-terminal
   exit 0
 fi
 
@@ -202,12 +225,11 @@ if [[ "$(tr '[:upper:]' '[:lower:]' <<<"$REPO_NAME")" == "glg/epiquery-templates
   printf '%s\n' \
     "For local Epiquery validation, load glg-localdev and verify the active template mount matches this prepared checkout before querying." \
     >> "$PROMPT_FILE"
-  "$DOTFILES_ROOT/scripts/rex-window" --session "issue-$ISSUE_NUM" \
-    --tab "${REPO##*/}--$BRANCH" --cwd "$REPO_PATH" \
-    -- opencode --prompt "$(<"$PROMPT_FILE")"
+  cd "$REPO_PATH"
+  opencode --prompt "$(<"$PROMPT_FILE")"
   exit 0
 fi
 
 "$DOTFILES_ROOT/scripts/rex-task" --ticket "$ISSUE_NUM" --repo "$REPO_PATH" \
   --branch "$BRANCH" --base "$TARGET_REMOTE/$DEFAULT_BRANCH" \
-  --prompt-file "$PROMPT_FILE"
+  --prompt-file "$PROMPT_FILE" --in-current-terminal

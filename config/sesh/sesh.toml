@@ -1,12 +1,13 @@
 [tui]
-prompt = "> "
+prompt = "⚡  "
 placeholder = "Filter sessions... "
-show_icons = false
+show_icons = true
 show_windows = false
+group_separator = true
 window_name_format = "#{window_name}"
 alias_auto_connect_delay = "150ms"
 alias_filter_prefix = "/"
-preview = false
+preview = true
 preview_width = 60
 preview_min_width = 100
 preview_border = "line"

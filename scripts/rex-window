@@ -21,11 +21,13 @@ die() {
 session_label=''
 tab_label=''
 cwd=''
+keep_open=()
 while (($#)); do
   case "$1" in
     --session) (($# >= 2)) || die "--session requires a value"; session_label="$2"; shift 2 ;;
     --tab) (($# >= 2)) || die "--tab requires a value"; tab_label="$2"; shift 2 ;;
     --cwd) (($# >= 2)) || die "--cwd requires a value"; cwd="$2"; shift 2 ;;
+    --keep-open) keep_open=(--keep-open); shift ;;
     --) shift; break ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1 (use --help)" ;;
@@ -91,7 +93,7 @@ else
   # Make the requested command the first tab in a new session. An empty
   # "Coordinator" tab is unnecessary for a single task or PR review.
   receipt=$(rex new "$session_label" --cwd "$cwd" --window "$tab_label" \
-    --json -- "$@")
+    "${keep_open[@]}" --json -- "$@")
   session_id=$(jq -er '.session_id' <<<"$receipt")
   session_state=$(rex session inspect "$session_id" --json)
   window_id=$(jq -er --arg label "$tab_label" \
@@ -120,7 +122,7 @@ if (( window_count == 1 )); then
 fi
 
 receipt=$(rex window new -s "$session_id" "$tab_label" --cwd "$cwd" \
-  --json -- "$@")
+  "${keep_open[@]}" --json -- "$@")
 window_id=$(jq -er '.window_id' <<<"$receipt")
 block_id=$(jq -er '.block_ids[0]' <<<"$receipt")
 focus_session "$session_id" "$window_id"

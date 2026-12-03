@@ -16,6 +16,8 @@ session in the Rex tab.
 The Rex session is named issue-NUMBER and reused across repositories/tasks.
 The Rex tab is named REPOSITORY--BRANCH and is not duplicated if it already
 exists. Worktree setup runs through the configured Worktrunk hooks.
+--in-current-terminal runs setup and OpenCode in the calling terminal instead
+of opening another Rex tab.
 EOF
 }
 
@@ -33,6 +35,7 @@ session_agent=''
 session_title=''
 rex_session=''
 allow_dirty_session=false
+in_current_terminal=false
 
 while (($#)); do
   case "$1" in
@@ -45,6 +48,7 @@ while (($#)); do
     --session-title) (($# >= 2)) || die "--session-title requires a value"; session_title="$2"; shift 2 ;;
     --rex-session) (($# >= 2)) || die "--rex-session requires a value"; rex_session="$2"; shift 2 ;;
     --allow-dirty-session) allow_dirty_session=true; shift ;;
+    --in-current-terminal) in_current_terminal=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown argument: $1 (use --help)" ;;
   esac
@@ -111,12 +115,23 @@ if [[ -n "$session_agent" ]]; then
   fi
   session_id=$("$SCRIPT_DIR/opencode-session" "${session_args[@]}" | awk 'NR == 1 {print $1}')
   [[ -n "$session_id" ]] || die "OpenCode session helper returned no session ID"
+  if [[ "$in_current_terminal" == true ]]; then
+    cd "$worktree_path"
+    opencode --session "$session_id"
+    exit $?
+  fi
   "$SCRIPT_DIR/rex-window" --session "$session_label" --tab "$window_label" \
     --cwd "$worktree_path" -- opencode --session "$session_id"
   printf 'OpenCode session: %s (%s)\n' "$session_title" "$session_id"
   printf 'Worktree: %s\nBranch: %s (requested base: %s)\n' \
     "$worktree_path" "$branch" "$base"
   exit 0
+fi
+
+if [[ "$in_current_terminal" == true ]]; then
+  cd "$worktree_path"
+  opencode --prompt "$prompt"
+  exit $?
 fi
 
 "$SCRIPT_DIR/rex-window" --session "$session_label" --tab "$window_label" \

@@ -52,6 +52,10 @@
     - { src: "~/.dotfiles/config/tmux", dest: "~/.config/tmux", force: true }
     - { src: "~/.dotfiles/config/sesh", dest: "~/.config/sesh", force: true }
     - {
+        src: "~/.dotfiles/config/rex/init.lua",
+        dest: "~/.config/rex/init.lua",
+      }
+    - {
         src: "~/.dotfiles/config/opencode",
         dest: "~/.config/opencode",
         force: true,
